@@ -917,7 +917,7 @@ pub unsafe extern "C" fn luaopen_ewext(lua: *mut lua_State) -> c_int {
                                 destination: Destination::Peer(peer),
                                 message: shared::RemoteMessage::RemoteDes(RemoteDes::SpawnOnce(
                                     WorldPos::from_f64(x, y),
-                                    SpawnOnce::Chest(file.clone(), rx, ry),
+                                    SpawnOnce::Chest(file.clone(), rx, ry, gid),
                                 )),
                             })?;
                         }

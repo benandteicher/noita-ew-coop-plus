@@ -2,8 +2,9 @@
 local M = {}
 local pixel = "data/ui_gfx/empty_white.png" -- vanilla 2x2 white image
 local gauge = "mods/quant.ew/files/system/coop_revival/emergency/gauge-"
-local gauge_width, cell_height = 7, 9
+local gauge_width, half_height = 9, 6
 local gauge_top, gauge_bottom = { 0.57, 0.49, 0.39 }, { 0.32, 0.27, 0.23 }
+local gauge_tick = { 0.64, 0.51, 0.43 }
 local padding = 6
 
 local function clean(text)
@@ -85,24 +86,33 @@ function M.opacity()
     return math.max(0, math.min(100, value)) / 100
 end
 
-local function render_gauge(gui, screen_w, balance, capacity)
+local function render_gauge(gui, screen_w, screen_h, balance, capacity)
     if type(balance) ~= "number" or type(capacity) ~= "number"
-        or capacity < 1 or capacity % 1 ~= 0 or balance % 1 ~= 0 or balance < 0 or balance > capacity then
+        or (capacity ~= 2 and capacity ~= 6) or balance % 1 ~= 0 or balance < 0 or balance > capacity then
         return
     end
-    -- Anchor below the stock status cluster, including when it is hidden in spectate.
-    local x, y = math.floor(screen_w) - 24, 58
-    local stride = cell_height + 1
-    local height = stride * capacity + 1
+    local sections = capacity / 2
+    local stride = half_height * 2 + 1
+    local height = stride * sections + 1
+    local x, y = math.floor(screen_w) - 19, math.floor(screen_h) - 21 - height
     GuiZSet(gui, 10)
     GuiImage(gui, 8, x, y, gauge .. "frame.png", 1, 1, height)
     GuiZSet(gui, 9)
-    rectangle(gui, 9, x + 1, y, gauge_width - 2, 1, gauge_top, 1)
-    rectangle(gui, 10, x + 1, y + height - 1, gauge_width - 2, 1, gauge_bottom, 1)
-    for row = 1, capacity do
-        -- The frame shows through the one-pixel gap between cells.
-        local fill = row > capacity - balance and "full.png" or "spent.png"
-        GuiImage(gui, 10 + row, x + 1, y + 1 + (row - 1) * stride, gauge .. fill, 1, 1, 1)
+    for section = 0, sections do
+        rectangle(gui, 40 + section, x + 1, y + section * stride, gauge_width - 2, 1,
+            section < sections and gauge_top or gauge_bottom, 1)
+    end
+    for section = 0, sections - 1 do
+        local top = y + 1 + section * stride
+        for half = 0, 1 do
+            local index = section * 2 + half
+            local fill = index >= capacity - balance and "full.png" or "spent.png"
+            GuiZSet(gui, 9)
+            GuiImage(gui, 20 + index, x + 1, top + half * half_height, gauge .. fill, 1, 1, 1)
+        end
+        GuiZSet(gui, 8)
+        rectangle(gui, 50 + section * 2, x + 1, top + half_height, 2, 1, gauge_tick, 1)
+        rectangle(gui, 51 + section * 2, x + gauge_width - 3, top + half_height, 2, 1, gauge_tick, 1)
     end
 end
 
@@ -111,7 +121,7 @@ function M.render(gui, status, hidden, emergency_balance, emergency_capacity)
     GuiStartFrame(gui)
     if hidden then return end
     local w, h = GuiGetScreenDimensions(gui)
-    render_gauge(gui, w, emergency_balance, emergency_capacity)
+    render_gauge(gui, w, h, emergency_balance, emergency_capacity)
     local box = M.layout(gui, status, w, h)
     if not box then return end
     local alpha = M.opacity() -- local runtime preference; never part of host rules/save state

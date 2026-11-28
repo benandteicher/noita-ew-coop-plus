@@ -1,4 +1,4 @@
-CO-OP+ STAGING 1.9.18.22 build 29
+CO-OP+ STAGING 1.9.18.23 build 30
 
 Extract this ZIP into a fresh local folder on each PC. Keep Steam open,
 open Co-op+ Staging.exe and select Launch Staging. If asked, choose the
@@ -23,11 +23,15 @@ For a two-PC Steam playtest
    Emergency Lives starts off and applies to a fresh run.
 3. When the guest's proxy says the host world is confirmed, select Start Noita
    on the guest PC. Select New Game for this new world. Each player has one
-   personal charge. The small gauge below the status bars is bright while
-   that player's charge is available and dark after it is spent.
-4. While dead, click the strip or press F7 to arm it. Enter the four arrows
-   shown, using the keyboard or clicking the cells, to return near a living
-   teammate. Cancel and ordinary statue rescue leave the charge available.
+   personal charge. The red bottom-right gauge shows your own reserve.
+   Collect supported Extra Max HP hearts to earn half a charge per pickup,
+   up to three charges. Ordinary and Holy Mountain heals give no charge.
+4. While dead, look for the strip. It shows the teammate, cost, your balance
+   and the full code. Calm costs 1, contested costs 1.5, and dangerous
+   costs 2. Press the first correct arrow to start. Arrow keys, default
+   WASD, D-pad and clicks all work. Correct steps play a quiet inventory
+   tick. Cancel or press F7 to release the attempt. A wrong input gives a
+   short retry. The cost is spent when you safely revive.
 5. After a paired Game Over, keep both proxies open. Close the guest's Game
    Over window. The host selects New Game in Noita. If the host game closes,
    select Start Noita in the same host proxy, then New Game in Noita. Wait for
@@ -45,6 +49,9 @@ world in the host proxy and then in Noita on both PCs. If the proxy
 reports a world mismatch, keep both stopped folders and check the game
 and proxy choices. A paused terrain chunk needs separate attention.
 Keep each player's own backup from the same coordinated stop.
+An old opted-in save keeps its original one-charge economy after Continue.
+Start a fresh opted-in run in a separate folder to try earning and danger
+prices. Existing saves that never enabled Emergency Lives stay disabled.
 
 Select Export logs in the launcher even after a startup failure. It
 shows where it saved the dated ZIP or numbered ZIPs. The files contain
@@ -52,9 +59,9 @@ diagnostic events and privacy markers for withheld text.
 Match the R- labels in INDEX.txt between PCs for accepted shared runs.
 Use UTC time and role for failed attempts with no recorded shared run.
 
-With an existing build 26 installation, close Noita and the proxy. Open
-your existing Co-op+ Staging.exe, select Check for update and confirm
-build 29. Use the same folder. Start a fresh run to opt into Emergency Lives.
+This local candidate uses a fresh folder on both PCs. The public update
+button follows the currently published build. The existing build 26
+launchers can install build 30 in place once it is selected in the live feed.
 
 The launcher in this fresh Windows ZIP uses full color in Explorer and
 grayscale while running. The proxy stays in color. The game window uses

@@ -3,6 +3,12 @@ frame, realtime, focused, loaded, blocked, menu = 0, 0, true, true, false, false
 globals, flags, entities, calls, cross, rpc_handlers = {}, {}, {}, {}, {}, {}
 calls.camera_free, calls.camera = false, { 100, 100 }
 virtual_files = { ['data/entities/animals/boss_centipede/boss_centipede_update.lua'] = READ('tests/boss_lifecycle_fixture.lua') }
+for _, f in ipairs({'director_helpers', 'biome_scripts'}) do
+    virtual_files['data/scripts/' .. f .. '.lua'] = 'local entity = EntityLoad( "data/entities/items/pickup/heart.xml", x, y)'
+end
+for _, f in ipairs({'chest_random', 'chest_random_super'}) do
+    virtual_files['data/scripts/items/' .. f .. '.lua'] = 'EntityApplyTransform( eid, x + Random(-10,10), y - 4 + Random(-5,5)  )'
+end
 ctx = { my_id = PEER, host_id = "A", is_host = PEER == "A", cap = {}, players = {},
     proxy_opt = { game_mode = "local_health", no_notplayer = true, health_lost_on_revive = 80 },
     is_texting = false, is_paused = false, is_inventory_open = false }
@@ -36,7 +42,11 @@ function GuiImageNinePiece(_,id,x,y,w,h,alpha)
     calls.images[#calls.images+1]={id=id,x=x,y=y,width=w,height=h,alpha=alpha}
 end
 function GamePrint(t) calls.message = t end
-function GamePlaySound(bank,event) calls.last_sound = event end
+function GamePlaySound(bank,event)
+    calls.last_sound = event
+    calls.sounds = calls.sounds or {}
+    calls.sounds[#calls.sounds+1] = {bank,event}
+end
 function GameGetWorldStateEntity() return 1 end
 function EntityInflictDamage() end -- replica health effects; HP assignment is tested separately
 function GameSetCameraFree(v) calls.camera_free = v end
@@ -44,8 +54,10 @@ function GameSetCameraPos(x, y) calls.camera = { x, y } end
 function GameGetCameraPos() return unpack(calls.camera) end
 function MagicNumbersGetValue(key) return key == 'VIRTUAL_RESOLUTION_X' and 427 or 0 end
 function GameGetIsGamepadConnected() return pad_connected == true end
-function InputIsKeyJustDown(key) return key == fixture_key end
+function InputIsKeyJustDown(key) return key == fixture_key or (fixture_keys or {})[key] == true end
+function InputIsKeyDown(key) return InputIsKeyJustDown(key) or (fixture_held or {})[key] == true end
 function InputIsJoystickButtonJustDown(_, key) return key == fixture_pad end
+function InputIsJoystickButtonDown(_, key) return key == fixture_pad end
 function InputGetJoystickAnalogStick() return 0, 0 end
 function GuiButton(_, id) return id == fixture_click end
 function GuiImageButton(_, id) return id == fixture_click end
@@ -78,6 +90,7 @@ function EntityGetComponentIncludingDisabled(e, name)
 end
 function EntityGetAllChildren() return {} end
 function EntityGetInRadiusWithTag() return {} end
+function EntityGetHerdRelationSafe(entity) return entities[entity].friendly and 100 or 0 end
 function ComponentHasTag(c,tag)return c._tags and c._tags[tag]==true or false end
 function ComponentAddTag(c,tag)c._tags=c._tags or{};c._tags[tag]=true end
 function ComponentRemoveTag(c,tag)if c._tags then c._tags[tag]=nil end end
@@ -193,7 +206,7 @@ function CrossCall(name, ...) return cross[name](...) end
 
 entities[100] = { alive = true, x = 100, y = 100, name = 'carrier', tags = {}, c = {
     ControlsComponent = { enabled = true }, Inventory2Component = { mActiveItem = 200 },
-    DamageModelComponent = { hp = 8, max_hp = 8 } } }
+    DamageModelComponent = { hp = 8, max_hp = 8 }, GenomeDataComponent = {} } }
 entities[101] = { alive = true, x = 100, y = 100, name = 'inventory_quick', tags = {}, c = {}, parent = 100 }
 entities[200] = { alive = true, x = 900, y = 900, name = 'heart_statue', tags = { heart_statue = true, ew_notplayer = true }, c = {}, parent = 101 }
 ctx.players.A = { peer_id = 'A', entity = 100, name = 'Alice', status = { is_alive = true } }
@@ -203,7 +216,7 @@ if PEER == 'B' then
     flags.ew_flag_notplayer_active = true
     globals.ew_coop_death = '1'
     local saved = { alive = true, x = 9, y = 9, name = 'DEBUG_NAME:player', tags = {}, c = {
-        DamageModelComponent = { hp = 1, max_hp = 8 }, ControlsComponent = { enabled = true },
+        DamageModelComponent = { hp = 1, max_hp = 8 }, GenomeDataComponent = {}, ControlsComponent = { enabled = true },
         PlatformShooterPlayerComponent = { center_camera_on_this_entity = true, move_camera_with_aim = true },
         WalletComponent = { money = 12345 } },
         belongings = { wands = { 'wand A', 'wand B' }, spells = { 'spark bolt' }, inventory = { 'potion' }, perks = { 'shield' } } }
@@ -215,7 +228,7 @@ function load_modules()
     coop.on_local_player_spawn()
     spectate = dofile_once('mods/quant.ew/files/system/spectate/spectate.lua')
 end
--- Model the real ordering: spectator pre-update -> engine component camera ->
+-- Model the real ordering: revival input -> spectator -> engine camera ->
 -- cooperative post-update. Restoration does not reset global camera mode.
 function camera_system()
     if calls.camera_free then return end

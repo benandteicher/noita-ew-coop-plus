@@ -3,6 +3,7 @@ local nickname = dofile_once("mods/quant.ew/files/system/nickname.lua")
 local spectate = {}
 local presentation = dofile_once("mods/quant.ew/files/system/spectate/presentation.lua")
 local inventory_view = dofile_once("mods/quant.ew/files/system/spectate/inventory.lua")
+local emergency = dofile_once("mods/quant.ew/files/system/coop_revival/emergency_lives.lua")
 
 local gui = GuiCreate()
 
@@ -29,6 +30,16 @@ local redo = false
 local pvp
 if ctx.proxy_opt.pvp then
     pvp = dofile_once("mods/quant.ew/files/system/pvp/pvp.lua")
+end
+
+local function spectator_key(setting, default)
+    local key = tonumber(ModSettingGet("quant.ew.rebind_" .. setting) or default)
+    return not emergency.owns_key(key) and InputIsKeyJustDown(key)
+end
+
+local function spectator_pad(button)
+    return not ModSettingGet("quant.ew.no_gamepad") and not emergency.owns_pad(button)
+        and InputIsJoystickButtonJustDown(0, button)
 end
 
 local function cant_spectate(ent, peer_id)
@@ -399,11 +410,8 @@ function spectate.on_world_update()
         return
     end
 
-    if not hidden and not request and not ctx.coop_return_input_block and not ctx.coop_emergency_input_block then
-        if
-            InputIsKeyJustDown(tonumber(ModSettingGet("quant.ew.rebind_lspectate") or 54))
-            or (not ModSettingGet("quant.ew.no_gamepad") and InputIsJoystickButtonJustDown(0, 13))
-        then
+    if not hidden and not request and not ctx.coop_return_input_block then
+        if spectator_key("lspectate", 54) or spectator_pad(13) then
             camera_player = camera_player - 1
             if camera_player < 1 then
                 camera_player = last_len
@@ -412,10 +420,7 @@ function spectate.on_world_update()
             switched = true
             has_switched = true
             re_cam = true
-        elseif
-            InputIsKeyJustDown(tonumber(ModSettingGet("quant.ew.rebind_rspectate") or 55))
-            or (not ModSettingGet("quant.ew.no_gamepad") and InputIsJoystickButtonJustDown(0, 14))
-        then
+        elseif spectator_key("rspectate", 55) or spectator_pad(14) then
             camera_player = camera_player + 1
             if camera_player > last_len then
                 camera_player = 1
@@ -424,11 +429,11 @@ function spectate.on_world_update()
             switched = true
             has_switched = true
             re_cam = true
-        elseif InputIsKeyJustDown(tonumber(ModSettingGet("quant.ew.rebind_sspectate") or 56)) then
+        elseif spectator_key("sspectate", 56) then
             camera_player_id, camera_player = get_me()
             switched = true
             re_cam = true
-        elseif InputIsKeyJustDown(tonumber(ModSettingGet("quant.ew.rebind_mspectate") or 52)) then
+        elseif spectator_key("mspectate", 52) then
             local mx, my = DEBUG_GetMouseWorld()
             local ent = EntityGetClosestWithTag(mx, my, "ew_peer")
             local nearest = player_fns.get_player_data_by_local_entity_id(ent)

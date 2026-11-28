@@ -1,40 +1,50 @@
 local M = {}
 local directory = "mods/quant.ew/files/system/coop_revival/emergency/"
+local patterns = dofile_once("mods/quant.ew/files/system/coop_revival/emergency_patterns.lua")
 local directions = {
-    { name = "up", key = 82, pad = 11 },
-    { name = "left", key = 80, pad = 13 },
-    { name = "down", key = 81, pad = 12 },
-    { name = "right", key = 79, pad = 14 },
+    { name = "up", key = 82, wasd = 26, pad = 11 },
+    { name = "left", key = 80, wasd = 4, pad = 13 },
+    { name = "down", key = 81, wasd = 22, pad = 12 },
+    { name = "right", key = 79, wasd = 7, pad = 14 },
 }
 local slot_size, slot_gap, arrow_inset = 22, 3, 6
-local arm_key, arm_pad = 64, 26 -- F7 and Y / Triangle. Enter belongs to chat.
-local attempt, preview
+local retry_frames = 45
+local attempt, neutral
 local gui
 
-local function blocked(focused)
-    return not focused or ctx.run_ended or ctx.is_paused or ctx.is_texting
-        or ctx.is_wand_pickup or ctx.is_inventory_open or GameIsInventoryOpen()
-        or not GameHasFlagRun("ew_flag_notplayer_active")
+function M.can_interact(focused)
+    return focused and not ctx.run_ended and not ctx.is_paused and not ctx.is_texting
+        and not ctx.is_wand_pickup and not ctx.is_inventory_open and not GameIsInventoryOpen()
+        and not ctx.coop_return_input_block and GameHasFlagRun("ew_flag_notplayer_active")
 end
 
-local function disarm()
+local function release()
+    local old = attempt
     attempt = nil
     ctx.coop_emergency_input_block = false
+    if old then old.release(old.death, old.offer.id) end
 end
 
 function M.clear()
-    disarm()
-    preview = nil
+    release()
+    neutral = false
     if gui then GuiStartFrame(gui) end
 end
 
-function M.capture(focused)
-    if blocked(focused) then
-        M.clear()
-        return false
+function M.owns_key(key)
+    if not ctx.coop_emergency_input_block then return false end
+    for _, direction in ipairs(directions) do
+        if key == direction.key or key == direction.wasd then return true end
     end
-    ctx.coop_emergency_input_block = attempt ~= nil
-    return true
+    return false
+end
+
+function M.owns_pad(button)
+    if not ctx.coop_emergency_input_block then return false end
+    for _, direction in ipairs(directions) do
+        if button == direction.pad then return true end
+    end
+    return false
 end
 
 function M.same_world(x, other_x)
@@ -42,30 +52,13 @@ function M.same_world(x, other_x)
     return width > 0 and math.floor((x + width / 2) / width) == math.floor((other_x + width / 2) / width)
 end
 
--- The page takes a snapshot only on the first correct input. A failure clears
--- the entire sequence and leaves the charge with the player.
-function M.enter(p, direction, frame, target)
-    if frame < p.retry or not (p.target or target) then return nil end
-    if direction ~= p.pattern[p.step] then
-        p.retry, p.step, p.target, p.price = frame + 45, 1, nil, nil
-        return nil
-    end
-    if p.step == 1 then p.target, p.price = target, 1 end
-    p.step = p.step + 1
-    if p.step == 5 then return p.target, p.price end
-end
-
-function M.new(death)
-    local pattern = {}
-    for i = 1, 4 do pattern[i] = (death + i - 2) % 4 + 1 end
-    return { death = death, pattern = pattern, step = 1, retry = 0 }
-end
-
-local function pressed_direction(pad)
+local function direction_input(pad, held)
+    local key = held and InputIsKeyDown or InputIsKeyJustDown
+    local button = held and InputIsJoystickButtonDown or InputIsJoystickButtonJustDown
     local chosen
     for i, direction in ipairs(directions) do
-        if InputIsKeyJustDown(direction.key) or (pad and InputIsJoystickButtonJustDown(0, direction.pad)) then
-            if chosen then return false end -- Stacked inputs count as a mismatch.
+        if key(direction.key) or key(direction.wasd) or (pad and button(0, direction.pad)) then
+            if chosen then return false end
             chosen = i
         end
     end
@@ -100,7 +93,8 @@ end
 local function draw_slots(pattern, step, x, y, alpha, clickable)
     local clicked
     for i, direction in ipairs(pattern) do
-        local dx = x + (i - 1) * (slot_size + slot_gap)
+        local group_gap = #pattern >= 9 and math.min(math.floor((i - 1) / 3), 2) * 2 or 0
+        local dx = x + (i - 1) * (slot_size + slot_gap) + group_gap
         local done = i < step
         local texture = directory .. (done and "slot-pressed.png" or i == step and "slot-next.png" or "slot.png")
         GuiZSet(gui, 10)
@@ -118,22 +112,18 @@ local function draw_slots(pattern, step, x, y, alpha, clickable)
     return clicked
 end
 
-function M.update(view, focused, submit, cancel)
-    if not view then M.clear(); return end
-    if not M.capture(focused) then return end
-    if not preview or preview.death ~= view.death then
-        disarm()
-        preview = M.new(view.death)
-    end
-    if view.pending then disarm() end
+local function correct_sound()
+    local x, y = GameGetCameraPos()
+    GamePlaySound("data/audio/Desktop/ui.bank", "ui/item_move_success", x, y)
+end
 
-    local target = (attempt and attempt.target) or view.nearest
-    local name = view.name or (target and view.targets[target])
-    if attempt and attempt.target and not name then
-        GamePrint("Emergency Life: teammate unavailable.")
-        disarm()
-        target = view.nearest
-        name = target and view.targets[target]
+function M.update(view, pin, submit, cancel, cancel_pending)
+    if not view then M.clear(); return end
+    if attempt and (view.death ~= attempt.death or not view.offer or view.invalidated == attempt.offer.id
+        or not view.targets or not view.targets[attempt.offer.target]) then
+        GamePrint(view.waiting or "Emergency Life quote changed. No charge used.")
+        release()
+        neutral = false
     end
 
     gui = gui or GuiCreate()
@@ -142,51 +132,67 @@ function M.update(view, focused, submit, cancel)
     GuiOptionsAdd(gui, GUI_OPTION.DrawNoHoverAnimation)
     local w, h = GuiGetScreenDimensions(gui)
     local mid = w / 2
-    local x = math.floor(mid - (4 * slot_size + 3 * slot_gap) / 2)
     local y = math.floor(h * .63 - slot_size / 2)
-    local full = attempt ~= nil or view.pending
-    local alpha = full and 1 or .7
-    local step = view.pending and 5 or (attempt and attempt.step) or 0
-    local now = GameGetFrameNum()
-    local pad = not ModSettingGet("quant.ew.no_gamepad") and GameGetIsGamepadConnected()
-    local toggle = not view.pending and (InputIsKeyJustDown(arm_key)
-        or (pad and InputIsJoystickButtonJustDown(0, arm_pad)))
-    local clicked = draw_slots(preview.pattern, step, x, y, alpha, name ~= nil and not view.pending)
-    label_at(mid, y - 12, (name and ("Near " .. short_name(name)) or "No eligible teammate") .. " | 1 charge", alpha)
-    local lower = y + slot_size + 4
-    if not full then
-        if name then
-            local binding = pad and "Y / Triangle" or "F7"
-            local armed = label_at(mid, lower, "Emergency Life [" .. binding .. " or click]", alpha, 948001)
-            if armed or clicked or toggle then
-                attempt = M.new(view.death)
-                ctx.coop_emergency_input_block = true
-            end
-        end
+    local offer = attempt and attempt.offer or view.offer
+    local name = view.name or (offer and view.targets and view.targets[offer.target])
+    local pattern = offer and patterns.get(offer.price, offer.code)
+    ctx.coop_emergency_input_block = attempt ~= nil
+    if not name or not pattern then
+        neutral = false
+        label_at(mid, y, view.waiting or "Waiting for a revival quote.", .9)
         return
     end
 
-    local status = view.pending and "Checking safe placement"
-        or now < attempt.retry and "Wrong arrow. Try again shortly."
-        or (pad and "D-pad or click" or "Arrows or click")
+    local size = #pattern * slot_size + (#pattern - 1) * slot_gap + (#pattern >= 9 and 4 or 0)
+    local x = math.floor(mid - size / 2)
+    local now, lower = GameGetFrameNum(), y + slot_size + 4
+    local pad = not ModSettingGet("quant.ew.no_gamepad") and GameGetIsGamepadConnected()
+    local short = offer.price - view.balance
+    local step = view.pending and #pattern + 1 or attempt and attempt.step or 1
+    local alpha = (attempt or view.pending) and 1 or .82
+    local clicked = draw_slots(pattern, step, x, y, alpha, short <= 0 and not view.pending)
+    label_at(mid, y - 12, "Near " .. short_name(name) .. "   Cost " .. patterns.charges(offer.price)
+        .. "   Balance " .. patterns.charges(view.balance), alpha)
+    local status = view.pending and "Checking safe placement..."
+        or (short > 0 and ("Need " .. patterns.charges(short) .. " more"))
+        or (attempt and now < attempt.retry and "Wrong direction. Try again shortly.")
+        or (pad and "Arrows, WASD, D-pad or click" or "Arrows, WASD or click")
     label_at(mid, lower, status, alpha)
-    if label_at(mid, lower + 11, "Cancel", alpha, 948003) or toggle then
-        if view.pending then cancel() end
-        disarm()
+    if (attempt or view.pending) and (label_at(mid, lower + 11, "Cancel [F7]", alpha, 948003)
+        or InputIsKeyJustDown(64)) then
+        if view.pending then cancel_pending() end
+        release()
+        neutral = false
         return
     end
-    if view.pending or not name then return end
-    local pressed = pressed_direction(pad)
-    if clicked then
-        if pressed == nil then pressed = clicked
-        elseif pressed ~= clicked then pressed = false end
+    if view.pending or short > 0 then neutral = false; return end
+    if not neutral then
+        if direction_input(pad, true) ~= nil then return end
+        neutral = true
     end
-    if pressed ~= nil then
-        local locked, price = M.enter(attempt, pressed, now, target)
-        if locked then
-            submit(view.death, locked, price)
-            disarm()
+    local pressed = direction_input(pad, false)
+    if clicked and pressed == nil then pressed = clicked
+    elseif clicked and pressed ~= clicked then pressed = false end
+    if pressed == nil then return end
+
+    if not attempt then
+        if pressed ~= pattern[1] then return end
+        attempt = { offer = offer, death = view.death, step = 2, retry = 0, release = cancel }
+        ctx.coop_emergency_input_block = true
+        correct_sound()
+        pin(view.death, offer.id)
+        return
+    end
+    if now < attempt.retry then return end
+    if pressed == pattern[attempt.step] then
+        correct_sound()
+        attempt.step = attempt.step + 1
+        if attempt.step > #pattern then
+            attempt = nil -- The host still owns the quoted lease while it commits.
+            submit(view.death, offer)
         end
+    else
+        attempt.step, attempt.retry = 1, now + retry_frames
     end
 end
 

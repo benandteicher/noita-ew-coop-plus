@@ -29,7 +29,7 @@ pub struct ModMessage {
 #[derive(Debug, Encode, Decode, Clone)]
 pub enum SpawnOnce {
     Enemy(String, bool, Option<PeerId>),
-    Chest(String, f32, f32),
+    Chest(String, f32, f32, des::Gid),
     BrokenWand,
 }
 

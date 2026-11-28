@@ -1,6 +1,6 @@
 {
-  "baselineSourceCommit": "533ad3cee13c9a573561df5b4dd020a1ee04a5cd",
-  "build": 29,
+  "baselineSourceCommit": "b55bccb10d70830b7a6f857117e4b8470ee0cc23",
+  "build": 30,
   "channel": "staging",
   "files": {
     ".gitignore": {
@@ -96,16 +96,16 @@
       "size": 4257
     },
     "ewext/src/lib.rs": {
-      "sha256": "9be737880a0ddd02735c8bd8deaff022bcefd8ee9065d6f0a76fdaafda64e214",
-      "size": 35989
+      "sha256": "f51688911cdc55a7d3e646e8ef990b00453acdd901704a1e302b2145e0c8b22a",
+      "size": 35994
     },
     "ewext/src/modules.rs": {
       "sha256": "fd2b61eef22c16c91b6d0d14fff2e26b209d83875c9c22171e5c454a4ec57b3f",
       "size": 2768
     },
     "ewext/src/modules/entity_sync.rs": {
-      "sha256": "d34d069d6f156699ffe7f86d3fdcc8429528ea188abedff66e241cecd62a0a1b",
-      "size": 42993
+      "sha256": "3e0b489635cf5b3fd64a0bc684e53092257c31392a25589235c35e1582a2a236",
+      "size": 43621
     },
     "ewext/src/modules/entity_sync/diff_model.rs": {
       "sha256": "2a7c23ae909768d4ab939105d48684077a1b487afb8ba0d6d0e292a9a2367b9a",
@@ -712,7 +712,7 @@
       "size": 5460
     },
     "playtest/Playtest.cs": {
-      "sha256": "d54726455dbf223286c44307a195847646549e3137e83e155cdbe9cf40c14ed7",
+      "sha256": "7d55914b89b24f16c1365e886d924650375379692f5a54f7fa6a0c8c48725c0a",
       "size": 38749
     },
     "playtest/PlaytestMigration.cs": {
@@ -748,8 +748,8 @@
       "size": 6267
     },
     "playtest/STAGING-PLAYER-INSTRUCTIONS.txt": {
-      "sha256": "2cf8e84e440995f7a27acaab6bd5677eebd6e4dbb2c3ba8382ea57addcac3f0a",
-      "size": 4168
+      "sha256": "6079224ecdd2ec9ac5d67cb6f7619e734ac4e6c39c66486fa6417ff3834f5682",
+      "size": 4666
     },
     "playtest/SessionDummyProxy.cs": {
       "sha256": "97d131144f0d1d9e18989910a101f873880bf18b1d730ea02e805999401c10d9",
@@ -1388,24 +1388,24 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "76c11af701aa8a07dfcedea785e849f5bfc08f963ff46db64a34e30145842c86",
-      "size": 45077
+      "sha256": "189eccd8d91a42c6bdf309703972bbe63d1fc5e6b644a45bdd95f8f90adfc06d",
+      "size": 51335
     },
     "quant.ew/files/system/coop_revival/emergency/down.png": {
       "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
       "size": 99
     },
     "quant.ew/files/system/coop_revival/emergency/gauge-frame.png": {
-      "sha256": "1ca41a9bcba2f8af6a5bc8c7225ad279baf171b70a2ed7b5657e945e246888d6",
+      "sha256": "472e9c3383e22abf58b8d2ea450b4cb122a36efc4f9f1d59e19eac1cdd424eff",
       "size": 82
     },
     "quant.ew/files/system/coop_revival/emergency/gauge-full.png": {
-      "sha256": "47d029d69ed770b093da797043bf8cba3326ea4c7693ba610a2be8545a4c8793",
-      "size": 189
+      "sha256": "a602b0ab397b83b99c7048979c25bf17e1b829fc3ede36c9799bc892bdae5f94",
+      "size": 177
     },
     "quant.ew/files/system/coop_revival/emergency/gauge-spent.png": {
-      "sha256": "ee802a682a6891582730a001cf1dc6402d7d0b5d20aa19fd2e1c015104c12ebf",
-      "size": 136
+      "sha256": "bc2272ee90566a79518586ca90a3c36cdd2e3abaafa987bbe20db948b52d8458",
+      "size": 110
     },
     "quant.ew/files/system/coop_revival/emergency/left.png": {
       "sha256": "297dd7cb7672f6bcef5a8660f15c9e0584d4112117ccdede0e4a7d02dba70a6c",
@@ -1431,13 +1431,33 @@
       "sha256": "c7716d34a06763a6bf19f6d106b86ad8ec8b5ca7d3b0bfa9d8282a7cf3048eed",
       "size": 99
     },
+    "quant.ew/files/system/coop_revival/emergency_danger.lua": {
+      "sha256": "c6fc1f1cda2a95cafc56b449709ae9951e4f05bb57bc0092a588393e81d7f5b8",
+      "size": 4626
+    },
     "quant.ew/files/system/coop_revival/emergency_lives.lua": {
-      "sha256": "81967997cffe18a6d2b390b14411f1a8ef6f9e3ae4a54dbb322b632368e337c6",
-      "size": 6881
+      "sha256": "aa2bc02981c3378f60ae855670f5ca457722a384d1ff10c92014cfc55413b3b8",
+      "size": 7698
+    },
+    "quant.ew/files/system/coop_revival/emergency_patterns.lua": {
+      "sha256": "777128456d03473cba8cfc19ea9a450595208230b6a0e1f9466627e842133645",
+      "size": 913
+    },
+    "quant.ew/files/system/coop_revival/emergency_quotes.lua": {
+      "sha256": "b3adf7c7194595e4cb50769b42e67817839ad9c948c56ab9d284749530a5b20d",
+      "size": 11759
+    },
+    "quant.ew/files/system/coop_revival/heart_credits.lua": {
+      "sha256": "a08d0acbf14e09ffbc94e9fcd81092db92648cb89f9c0849cd811cfc01c9517b",
+      "size": 4824
+    },
+    "quant.ew/files/system/coop_revival/heart_picked_up.lua": {
+      "sha256": "0ce84a25774ca8766c06e9a46eb524866ae72e7f4bd28142f64f3503225c7517",
+      "size": 368
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "6e8834cb500b2c6a90bd1fe5d712d0bf7548bcb092405e7338dceccd144143b6",
-      "size": 6698
+      "sha256": "544c6cdbdb261c638931ff695fe2c655e7c8817c26f71eba4ebad0e242a9c080",
+      "size": 7099
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
       "sha256": "4d870cbfb08a8cb90261bdd4e52cd70a994bedebabc15ae579e17a893a6b8f3d",
@@ -1576,8 +1596,8 @@
       "size": 99
     },
     "quant.ew/files/system/coop_revival/rules.lua": {
-      "sha256": "1e0f7c4535616b02e0f42d488db4bab0063ab2081f4b4d988536320b96ffe4db",
-      "size": 6707
+      "sha256": "7739964f54c9ba8fb23244d331ffc6835e207346abaa4f250920e67e3b2f3ee3",
+      "size": 9314
     },
     "quant.ew/files/system/coop_revival/visuals.lua": {
       "sha256": "10b4f5981238113faf786afd3484ceeff22f1b19d6bfba3e0a6fd7c3d5604950",
@@ -3068,8 +3088,8 @@
       "size": 5917
     },
     "quant.ew/files/system/spectate/spectate.lua": {
-      "sha256": "64bb6d3746a5b570d53fa0be6e7d98986a549d7c72b756a2d70b421bb12ae275",
-      "size": 20988
+      "sha256": "01f39121431be985a0e84aaf2477c83b325d68a885533d6763954ebe41ba6382",
+      "size": 21042
     },
     "quant.ew/files/system/spectator_helps/shield_base.xml": {
       "sha256": "f1c56f83cd4374a5ffeccf49ec57d01f6036ea5a76fd962e91894d2255590f58",
@@ -3212,8 +3232,8 @@
       "size": 783
     },
     "quant.ew/settings.lua": {
-      "sha256": "982f5ac15648a6644a65f08b206f62add319ac8c070125908b205fada63bcfbf",
-      "size": 28709
+      "sha256": "0ff6f392797a7c5d36822aa1c6d354e6717a2eda6a793d6d424e0bdc9bec5f06",
+      "size": 28705
     },
     "quant.ew/translations.csv": {
       "sha256": "28402c09b2414b85f5b534d660c57446bc8701be0c55dbd220d5d5461b922311",
@@ -3304,8 +3324,8 @@
       "size": 6960
     },
     "shared/src/lib.rs": {
-      "sha256": "42fea5709214852b4855eff90ac0220b7b062862b2d15218c19ac2a3e61629b2",
-      "size": 3902
+      "sha256": "54b7c0edfce147c50468c3fd0eaf692b01fe2258d1df32be3ec7de30f924c963",
+      "size": 3912
     },
     "shared/src/message_socket.rs": {
       "sha256": "bd40703689c7c319f4087a4b0e71daf5011d31a8d41f40374d1407315e6a29e6",
@@ -3356,8 +3376,8 @@
       "size": 1037
     },
     "tests/coop_fixture.lua": {
-      "sha256": "656f36c042f96b799df50cf1362a2362bc9455109d2ded29d6a808c2008b8be7",
-      "size": 12645
+      "sha256": "77027fc6aa2d7ed7baf9c91a4395a69e5cb8313a0c6438e0134a6c60e1641f85",
+      "size": 13490
     },
     "tests/income_fixture.lua": {
       "sha256": "6e0a21512dc5ca95efb2abf8cafe6e018653b52f1758d3f0dc5e6368a04d29a9",
@@ -3379,9 +3399,13 @@
       "sha256": "8dd29e3c8f35d983f782a9bb1f5e04049e15367cd9747884da79622ea9d6168e",
       "size": 5821
     },
+    "tests/test_c115.py": {
+      "sha256": "b53594ec344db54892bffe3eaa843a2e71e5e1b355fa471c6228df9743899097",
+      "size": 20821
+    },
     "tests/test_coop_revival.py": {
-      "sha256": "fe4d3a5054c54e94035f1a8d2ff207df2a8e5281421a9cd53d687fe0641a9673",
-      "size": 52840
+      "sha256": "2d778704e07bc024679a9a26fbd47148c9367b8bc7dc2ac471ff799576ccfc0d",
+      "size": 51391
     },
     "tests/test_discord_status_bridge.py": {
       "sha256": "9db232a0676a67d326adbbfddc4009746d195116d0add780f0ebcb60ff7c4831",
@@ -3749,6 +3773,6 @@
     }
   },
   "schema": 1,
-  "treeInventorySha256": "19264df181a2ecc3818fe210edbb5fc24a2b7ffd57eb1c0d7ce196edf5bfe8b4",
-  "version": "1.9.18.22"
+  "treeInventorySha256": "2decffeb598be16d3b3b466791acbb54718ed3ca86bcfef3b872d17f3e06f2fd",
+  "version": "1.9.18.23"
 }

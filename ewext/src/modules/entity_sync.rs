@@ -40,6 +40,15 @@ static ENTITY_EXCLUDES: LazyLock<FxHashSet<&'static str>> = LazyLock::new(|| {
     hs
 });
 
+// Retain the chest's identity on its existing replay entity. The replay remains
+// untracked and the native loot path still runs if metadata is unavailable.
+fn mark_chest_origin(manager: &mut EntityManager, entity: EntityID, gid: Gid) -> eyre::Result<()> {
+    manager
+        .handle(entity)?
+        .get_var_or_default_unknown("ew_emergency_chest_source")?
+        .set_value_string(gid.0.to_string().into())
+}
+
 pub(crate) struct EntitySync {
     /// Last entity we stopped looking for new tracked entities at.
     look_current_entity: EntityID,
@@ -272,9 +281,10 @@ impl EntitySync {
                                     }
                                 }
                             }
-                            shared::SpawnOnce::Chest(file, rx, ry) => {
+                            shared::SpawnOnce::Chest(file, rx, ry, gid) => {
                                 if let Ok(ent) = EntityID::load(file, Some(x), Some(y)) {
                                     ent.add_tag("ew_no_enemy_sync")?;
+                                    let _ = mark_chest_origin(&mut self.entity_manager, ent, *gid);
                                     if let Some(file) = ent
                                         .iter_all_components_of_type_including_disabled::<LuaComponent>(
                                             None,
@@ -392,6 +402,7 @@ impl EntitySync {
                     }
                     if let Ok(ent) = EntityID::load(file, Some(x as f64), Some(y as f64)) {
                         ent.add_tag("ew_no_enemy_sync")?;
+                        let _ = mark_chest_origin(&mut self.entity_manager, ent, gid);
                         if let Some(file) = ent
                             .iter_all_components_of_type_including_disabled::<LuaComponent>(None)?
                             .find(|l| {
@@ -444,7 +455,7 @@ impl EntitySync {
                             destination: Destination::Peer(peer),
                             message: RemoteMessage::RemoteDes(RemoteDes::SpawnOnce(
                                 WorldPos::from((x, y)),
-                                shared::SpawnOnce::Chest(file.clone(), rx, ry),
+                                    shared::SpawnOnce::Chest(file.clone(), rx, ry, gid),
                             )),
                         })?;
                     }
