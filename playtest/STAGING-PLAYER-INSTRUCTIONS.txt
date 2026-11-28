@@ -1,4 +1,4 @@
-CO-OP+ STAGING 1.9.18.20 build 27
+CO-OP+ STAGING 1.9.18.22 build 29
 
 Extract this ZIP into a fresh local folder on each PC. Keep Steam open,
 open Co-op+ Staging.exe and select Launch Staging. If asked, choose the
@@ -23,7 +23,8 @@ For a two-PC Steam playtest
    Emergency Lives starts off and applies to a fresh run.
 3. When the guest's proxy says the host world is confirmed, select Start Noita
    on the guest PC. Select New Game for this new world. Each player has one
-   personal charge. The pip under the resource bars shows that player's balance.
+   personal charge. The small gauge below the status bars is bright while
+   that player's charge is available and dark after it is spent.
 4. While dead, click the strip or press F7 to arm it. Enter the four arrows
    shown, using the keyboard or clicking the cells, to return near a living
    teammate. Cancel and ordinary statue rescue leave the charge available.
@@ -53,7 +54,7 @@ Use UTC time and role for failed attempts with no recorded shared run.
 
 With an existing build 26 installation, close Noita and the proxy. Open
 your existing Co-op+ Staging.exe, select Check for update and confirm
-build 27. Use the same folder. Start a fresh run to opt into Emergency Lives.
+build 29. Use the same folder. Start a fresh run to opt into Emergency Lives.
 
 The launcher in this fresh Windows ZIP uses full color in Explorer and
 grayscale while running. The proxy stays in color. The game window uses

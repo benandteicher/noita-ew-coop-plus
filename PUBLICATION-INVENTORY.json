@@ -1,6 +1,6 @@
 {
-  "baselineSourceZipSha256": "1900717d5882b99681fa0ef4813d9fbf9671aec0f7eaaedb529d558f0e7f0214",
-  "build": 27,
+  "baselineSourceCommit": "533ad3cee13c9a573561df5b4dd020a1ee04a5cd",
+  "build": 29,
   "channel": "staging",
   "files": {
     ".gitignore": {
@@ -712,7 +712,7 @@
       "size": 5460
     },
     "playtest/Playtest.cs": {
-      "sha256": "2c6380a87345220d5d826cd2972dfcd23c09f5460c63ce1fdf7cb3416e9fa05c",
+      "sha256": "d54726455dbf223286c44307a195847646549e3137e83e155cdbe9cf40c14ed7",
       "size": 38749
     },
     "playtest/PlaytestMigration.cs": {
@@ -748,8 +748,8 @@
       "size": 6267
     },
     "playtest/STAGING-PLAYER-INSTRUCTIONS.txt": {
-      "sha256": "a316a44f4da2759994ea0d3c2323e5523e5f7a78f1cce62f3719568a5ee8113f",
-      "size": 4110
+      "sha256": "2cf8e84e440995f7a27acaab6bd5677eebd6e4dbb2c3ba8382ea57addcac3f0a",
+      "size": 4168
     },
     "playtest/SessionDummyProxy.cs": {
       "sha256": "97d131144f0d1d9e18989910a101f873880bf18b1d730ea02e805999401c10d9",
@@ -1388,24 +1388,28 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "26b6550b20a88aa0902f0042d90f041b7c7ecdee716b99655fc1650cbce54335",
-      "size": 45046
+      "sha256": "76c11af701aa8a07dfcedea785e849f5bfc08f963ff46db64a34e30145842c86",
+      "size": 45077
     },
     "quant.ew/files/system/coop_revival/emergency/down.png": {
       "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
       "size": 99
     },
+    "quant.ew/files/system/coop_revival/emergency/gauge-frame.png": {
+      "sha256": "1ca41a9bcba2f8af6a5bc8c7225ad279baf171b70a2ed7b5657e945e246888d6",
+      "size": 82
+    },
+    "quant.ew/files/system/coop_revival/emergency/gauge-full.png": {
+      "sha256": "47d029d69ed770b093da797043bf8cba3326ea4c7693ba610a2be8545a4c8793",
+      "size": 189
+    },
+    "quant.ew/files/system/coop_revival/emergency/gauge-spent.png": {
+      "sha256": "ee802a682a6891582730a001cf1dc6402d7d0b5d20aa19fd2e1c015104c12ebf",
+      "size": 136
+    },
     "quant.ew/files/system/coop_revival/emergency/left.png": {
       "sha256": "297dd7cb7672f6bcef5a8660f15c9e0584d4112117ccdede0e4a7d02dba70a6c",
       "size": 91
-    },
-    "quant.ew/files/system/coop_revival/emergency/pip-empty.png": {
-      "sha256": "740407b01363bdb5e2c97c8f55564686473419f2490ce73d15bdf145e7ddf639",
-      "size": 122
-    },
-    "quant.ew/files/system/coop_revival/emergency/pip-full.png": {
-      "sha256": "3fae9cd4c95dde4b283b33e8adfe97ec42caedb1f8a2b971d0a9440a2ad7d17c",
-      "size": 122
     },
     "quant.ew/files/system/coop_revival/emergency/right.png": {
       "sha256": "364d9408cb6a870f2a59ca91ee2c568249da8a6d59e706d7c69bf8658cb93741",
@@ -1432,8 +1436,8 @@
       "size": 6881
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "f7b649778643484d5dd6b7e2b78bd5ad824cde239346fc0e52dfcd5648b24204",
-      "size": 5786
+      "sha256": "6e8834cb500b2c6a90bd1fe5d712d0bf7548bcb092405e7338dceccd144143b6",
+      "size": 6698
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
       "sha256": "4d870cbfb08a8cb90261bdd4e52cd70a994bedebabc15ae579e17a893a6b8f3d",
@@ -1572,8 +1576,8 @@
       "size": 99
     },
     "quant.ew/files/system/coop_revival/rules.lua": {
-      "sha256": "965cb75598ae746d24d562924d3c0336673c663425abad08780f8bfcf0fc9a1a",
-      "size": 6654
+      "sha256": "1e0f7c4535616b02e0f42d488db4bab0063ab2081f4b4d988536320b96ffe4db",
+      "size": 6707
     },
     "quant.ew/files/system/coop_revival/visuals.lua": {
       "sha256": "10b4f5981238113faf786afd3484ceeff22f1b19d6bfba3e0a6fd7c3d5604950",
@@ -3376,8 +3380,8 @@
       "size": 5821
     },
     "tests/test_coop_revival.py": {
-      "sha256": "ef945a7eef187158c3c09685e4593929f2025f2bffea63710ba588e57c48ec99",
-      "size": 51595
+      "sha256": "fe4d3a5054c54e94035f1a8d2ff207df2a8e5281421a9cd53d687fe0641a9673",
+      "size": 52840
     },
     "tests/test_discord_status_bridge.py": {
       "sha256": "9db232a0676a67d326adbbfddc4009746d195116d0add780f0ebcb60ff7c4831",
@@ -3745,6 +3749,6 @@
     }
   },
   "schema": 1,
-  "treeInventorySha256": "bf0d1f0af6b63801557f067274757e22d3a0a32404efd30fbb98e4724eb23651",
-  "version": "1.9.18.20"
+  "treeInventorySha256": "19264df181a2ecc3818fe210edbb5fc24a2b7ffd57eb1c0d7ce196edf5bfe8b4",
+  "version": "1.9.18.22"
 }

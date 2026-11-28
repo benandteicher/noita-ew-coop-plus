@@ -817,7 +817,7 @@ local function render_status()
     if status and GameGetFrameNum() > notice_until then status = nil end
     if status and ModSettingGet("quant.ew.coop_timing_bar") == false then status.progress = nil end
     local personal = emergency_world() and state.players[ctx.my_id]
-    hud.render(gui, status, hidden, personal and personal.emergency_lives)
+    hud.render(gui, status, hidden, personal and personal.emergency_lives, rules.EMERGENCY_LIFE_CAPACITY)
 end
 
 local function restore_grant(t, x, y)

@@ -1,7 +1,9 @@
 -- Presentation only. Never owns revival timing, RPCs, or run bookkeeping.
 local M = {}
 local pixel = "data/ui_gfx/empty_white.png" -- vanilla 2x2 white image
-local pip = "mods/quant.ew/files/system/coop_revival/emergency/pip-"
+local gauge = "mods/quant.ew/files/system/coop_revival/emergency/gauge-"
+local gauge_width, cell_height = 7, 9
+local gauge_top, gauge_bottom = { 0.57, 0.49, 0.39 }, { 0.32, 0.27, 0.23 }
 local padding = 6
 
 local function clean(text)
@@ -83,16 +85,33 @@ function M.opacity()
     return math.max(0, math.min(100, value)) / 100
 end
 
-function M.render(gui, status, hidden, emergency_balance)
+local function render_gauge(gui, screen_w, balance, capacity)
+    if type(balance) ~= "number" or type(capacity) ~= "number"
+        or capacity < 1 or capacity % 1 ~= 0 or balance % 1 ~= 0 or balance < 0 or balance > capacity then
+        return
+    end
+    -- Anchor below the stock status cluster, including when it is hidden in spectate.
+    local x, y = math.floor(screen_w) - 24, 58
+    local stride = cell_height + 1
+    local height = stride * capacity + 1
+    GuiZSet(gui, 10)
+    GuiImage(gui, 8, x, y, gauge .. "frame.png", 1, 1, height)
+    GuiZSet(gui, 9)
+    rectangle(gui, 9, x + 1, y, gauge_width - 2, 1, gauge_top, 1)
+    rectangle(gui, 10, x + 1, y + height - 1, gauge_width - 2, 1, gauge_bottom, 1)
+    for row = 1, capacity do
+        -- The frame shows through the one-pixel gap between cells.
+        local fill = row > capacity - balance and "full.png" or "spent.png"
+        GuiImage(gui, 10 + row, x + 1, y + 1 + (row - 1) * stride, gauge .. fill, 1, 1, 1)
+    end
+end
+
+function M.render(gui, status, hidden, emergency_balance, emergency_capacity)
     -- Also reset on idle/hidden frames: old text and images must disappear.
     GuiStartFrame(gui)
     if hidden then return end
     local w, h = GuiGetScreenDimensions(gui)
-    if emergency_balance == 1 or emergency_balance == 0 then
-        -- Keep the same position when the camera moves or hides the stock bars.
-        GuiZSet(gui, 10)
-        GuiImage(gui, 8, w - 70, 55, pip .. (emergency_balance == 1 and "full.png" or "empty.png"), 1, 1, 1)
-    end
+    render_gauge(gui, w, emergency_balance, emergency_capacity)
     local box = M.layout(gui, status, w, h)
     if not box then return end
     local alpha = M.opacity() -- local runtime preference; never part of host rules/save state

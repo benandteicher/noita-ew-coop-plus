@@ -96,19 +96,20 @@ class EmergencyLivesTests(unittest.TestCase):
         def meter(lua):
             return lua.eval("""(function()
                 for _, image in ipairs(calls.images or {}) do
-                    if image.path and image.path:find('/emergency/pip-', 1, true) then
-                        return image.path:match('pip%-(%w+)'), image.x, image.y
+                    local fill = image.path and image.path:match('/emergency/gauge%-(%w+)%.png$')
+                    if fill == 'full' or fill == 'spent' then
+                        return fill, image.x, image.y
                     end
                 end
             end)()""")
 
         p = Peers(self.configure)
         p.tick(1)
-        self.assertEqual(meter(p.a), ("full", 357, 55))
-        self.assertEqual(meter(p.b), ("full", 357, 55))
+        self.assertEqual(meter(p.a), ("full", 404, 59))
+        self.assertEqual(meter(p.b), ("full", 404, 59))
         p.b.execute("screen_w=280; ctx.spectating_over_peer_id='A'")
         p.tick(1)
-        self.assertEqual(meter(p.b), ("full", 210, 55))
+        self.assertEqual(meter(p.b), ("full", 257, 59))
         p.b.execute("ctx.is_paused=true; coop.on_inventory_hover_suspend()")
         self.assertIsNone(meter(p.b))
         p.tick(1)
@@ -116,8 +117,8 @@ class EmergencyLivesTests(unittest.TestCase):
         p.b.execute("ctx.is_paused=false")
         self.request(p)
         p.tick(25)
-        self.assertEqual(meter(p.b), ("empty", 210, 55))
-        self.assertEqual(meter(p.a), ("full", 357, 55))
+        self.assertEqual(meter(p.b), ("spent", 257, 59))
+        self.assertEqual(meter(p.a), ("full", 404, 59))
         p.b.execute("fixture_identity=false")
         p.tick(1)
         self.assertIsNone(meter(p.b))
@@ -126,6 +127,30 @@ class EmergencyLivesTests(unittest.TestCase):
         disabled.tick(1)
         self.assertIsNone(meter(disabled.a))
         self.assertIsNone(meter(disabled.b))
+
+    def test_gauge_uses_one_frame_and_fills_capacity_from_bottom(self):
+        p = Peers(self.configure)
+        p.a.execute("""
+            local hud = dofile_once('mods/quant.ew/files/system/coop_revival/hud.lua')
+            hud.render(1, nil, false, 2, 3)
+        """)
+        images = [
+            (image["path"].rsplit("/", 1)[-1], image["x"], image["y"], image["height"] / 2)
+            for image in p.a.eval("calls.images").values()
+            if "/emergency/gauge-" in image["path"]
+        ]
+        # The engine substitute records scale as though every image starts at 2x2.
+        self.assertEqual(images, [
+            ("gauge-frame.png", 403, 58, 31),
+            ("gauge-spent.png", 404, 59, 1),
+            ("gauge-full.png", 404, 69, 1),
+            ("gauge-full.png", 404, 79, 1),
+        ])
+        art = ROOT / "quant.ew/files/system/coop_revival/emergency"
+        for name, dimensions in (("frame", (7, 1)), ("full", (5, 9)), ("spent", (5, 9))):
+            image = (art / f"gauge-{name}.png").read_bytes()
+            self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", image[16:24]), dimensions)
 
     def test_pattern_locks_target_and_cost_wrong_or_cancel_free(self):
         p = Peers(self.configure)

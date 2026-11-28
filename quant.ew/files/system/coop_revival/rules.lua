@@ -1,5 +1,5 @@
 -- Pure run bookkeeping. The host owns this table; Globals persist it with the save.
-local M = {}
+local M = { EMERGENCY_LIFE_CAPACITY = 1 }
 
 local function integer(value, default, low, high)
     value = tonumber(value)
@@ -77,7 +77,7 @@ function M.admit_emergency(state, peer, receipt)
         or receipt.kind ~= "new" or world.run ~= receipt.run or world.rules ~= receipt.rules then return false end
     local p = M.player(state, peer)
     if p.emergency_lives ~= nil then return false end
-    p.emergency_lives = 1
+    p.emergency_lives = M.EMERGENCY_LIFE_CAPACITY
     return true
 end
 

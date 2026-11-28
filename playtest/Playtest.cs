@@ -31,9 +31,9 @@ namespace CoopPlusPlaytest {
     }
     public sealed class VerifiedPayload { public string package, payload; public Manifest manifest; public string hash; }
     public static class Playtest {
-        public const string RuntimeId = "coopplus-staging-b27-v1.9.18.20";
-        public const string Version = "1.9.18.20";
-        public const long Build = 27;
+        public const string RuntimeId = "coopplus-staging-b29-v1.9.18.22";
+        public const string Version = "1.9.18.22";
+        public const long Build = 29;
         public const string Channel = "staging";
         internal const string PrivateName = "staging-private";
         internal const string PayloadName = "staging-payload";
