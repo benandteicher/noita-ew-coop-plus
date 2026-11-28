@@ -11,6 +11,16 @@ use tracing::{info, warn};
 
 use crate::{paths::Paths, steam_helper::SteamState};
 
+#[cfg(windows)]
+#[path = "private_noita.rs"]
+mod private_noita;
+
+enum GameProcess {
+    Standard(Child),
+    #[cfg(windows)]
+    Private(crate::discord_presence::OwnedGame),
+}
+
 struct NoitaStartCmd {
     executable: OsString,
     args: Vec<OsString>,
@@ -43,7 +53,7 @@ pub struct LaunchToken<'a>(&'a mut NoitaLauncher);
 pub struct NoitaLauncher {
     noita_install: PathBuf,
     start_args: Option<NoitaStartCmd>,
-    noita_process: Option<Child>,
+    noita_process: Option<GameProcess>,
     discord_game: Option<crate::discord_presence::OwnedGame>,
     discord_direct_child: bool,
 }
@@ -105,11 +115,11 @@ impl NoitaLauncher {
     }
 
     fn check_if_noita_running(&mut self) -> bool {
-        match self.noita_process.as_mut().map(|child| child.try_wait()) {
-            Some(Ok(Some(_))) => false, // Already exited
-            Some(Ok(None)) => true,     // Not yet exited
-            Some(Err(_)) => false,      // Could not wait for child.
-            None => false,              // No child stored.
+        match &mut self.noita_process {
+            Some(GameProcess::Standard(child)) => matches!(child.try_wait(), Ok(None)),
+            #[cfg(windows)]
+            Some(GameProcess::Private(child)) => child.is_alive(),
+            None => false,
         }
     }
 
@@ -126,8 +136,7 @@ impl NoitaLauncher {
     }
 
     pub(crate) fn discord_owned_game(&mut self) -> Option<crate::discord_presence::OwnedGame> {
-        // The retained Child is the identity. No PID search, socket state, Steam
-        // process, wrapper/custom launch command or unrelated game can activate RPC.
+        // The retained process handle is the identity.
         if self.discord_direct_child && self.check_if_noita_running() {
             self.discord_game.clone()
         } else {
@@ -136,7 +145,7 @@ impl NoitaLauncher {
         }
     }
 
-    fn remember_child(&mut self, child: std::io::Result<Child>) {
+    fn remember_game(&mut self, child: std::io::Result<GameProcess>) {
         if crate::frozen_runtime::staging() {
             match &child {
                 Ok(_) => crate::startup_diagnostics::event("noita-launch-start", "result=accepted"),
@@ -145,11 +154,15 @@ impl NoitaLauncher {
             }
         }
         self.noita_process = child.ok();
-        self.discord_game = if self.discord_direct_child {
-            self.noita_process.as_ref().and_then(|child| crate::discord_presence::OwnedGame::from_child(child)
+        self.discord_game = match self.noita_process.as_ref() {
+            #[cfg(windows)]
+            Some(GameProcess::Private(game)) => Some(game.clone()),
+            Some(GameProcess::Standard(child)) if self.discord_direct_child =>
+                crate::discord_presence::OwnedGame::from_child(child)
                 .inspect_err(|error|warn!("Discord activity disabled for this game: owned liveness handle could not be duplicated: {error}"))
-                .ok())
-        } else { None };
+                .ok(),
+            _ => None,
+        };
     }
 }
 
@@ -224,9 +237,21 @@ fn proton_path_from_fonts(proton_path_fonts: &Path) -> Option<PathBuf> {
 }
 
 impl LaunchToken<'_> {
-    pub fn start_game(&mut self, port: u16) {
+    pub fn start_game(&mut self, port: u16) -> Option<crate::discord_presence::OwnedGame> {
         let addr_env = format!("127.0.0.1:{port}");
         let start_cmd = self.0.start_args.as_ref().unwrap();
+        #[cfg(windows)]
+        if crate::frozen_runtime::staging() && crate::frozen_runtime::private_root().is_some() {
+            let result = private_noita::start(
+                Path::new(&start_cmd.executable), &self.0.noita_install, &addr_env,
+            );
+            if result.is_ok() {
+                crate::startup_diagnostics::event("noita-private-child-policy",
+                    "result=verified-at-creation no_child_processes=true portable=true");
+            }
+            self.0.remember_game(result.map(GameProcess::Private));
+            return self.0.discord_game.clone();
+        }
         let child = if let Some(game_path) = &start_cmd.noita_install {
             let steam_install = start_cmd.steam_install.clone().unwrap();
             let compat_data = start_cmd.noita_compat_data.clone().unwrap();
@@ -256,7 +281,8 @@ impl LaunchToken<'_> {
                 .args(&start_cmd.args)
                 .spawn()
         };
-        self.0.remember_child(child);
+        self.0.remember_game(child.map(GameProcess::Standard));
+        self.0.discord_game.clone()
     }
 }
 
@@ -287,6 +313,17 @@ mod discord_child_tests {
             noita_process:None, discord_game:None, discord_direct_child:direct }
     }
 
+    fn start_fixture(launcher: &mut NoitaLauncher, mode: &str) {
+        launcher.remember_game(child(mode).map(GameProcess::Standard));
+    }
+
+    fn standard_child(launcher: &mut NoitaLauncher) -> &mut Child {
+        let Some(GameProcess::Standard(child)) = launcher.noita_process.as_mut() else {
+            panic!("expected standard owned fixture");
+        };
+        child
+    }
+
     fn wait_owned(child: &mut Child) -> std::process::ExitStatus {
         let limit = Instant::now() + Duration::from_secs(5);
         loop {
@@ -300,21 +337,21 @@ mod discord_child_tests {
     }
 
     #[test] fn retained_child_normal_exit_clears_even_if_status_could_remain() {
-        let mut launcher = launcher(true); launcher.remember_child(child("normal"));
+        let mut launcher = launcher(true); start_fixture(&mut launcher, "normal");
         let independent = launcher.discord_owned_game().unwrap(); assert!(independent.is_alive());
-        assert!(wait_owned(launcher.noita_process.as_mut().unwrap()).success());
+        assert!(wait_owned(standard_child(&mut launcher)).success());
         // This check deliberately does not call any UI/launcher polling method.
         assert!(!independent.is_alive()); launcher.noita_process=None; assert!(!independent.is_alive());
         assert!(launcher.discord_owned_game().is_none()); assert!(launcher.discord_game.is_none());
     }
 
     #[test] fn retained_child_nonzero_exit_clears_without_relaunch_or_adoption() {
-        let mut launcher = launcher(true); launcher.remember_child(child("nonzero"));
+        let mut launcher = launcher(true); start_fixture(&mut launcher, "nonzero");
         let independent = launcher.discord_owned_game().unwrap(); assert!(independent.is_alive());
-        assert_eq!(wait_owned(launcher.noita_process.as_mut().unwrap()).code(),Some(23));
+        assert_eq!(wait_owned(standard_child(&mut launcher)).code(),Some(23));
         assert!(!independent.is_alive());
         assert!(launcher.discord_owned_game().is_none());
-        assert!(launcher.noita_process.as_mut().unwrap().try_wait().unwrap().is_some());
+        assert!(standard_child(&mut launcher).try_wait().unwrap().is_some());
     }
 
     #[test] fn duplicate_witness_outlives_original_child_handle_without_pid_lookup() {
@@ -330,22 +367,22 @@ mod discord_child_tests {
     }
 
     #[test] fn clock_is_stable_per_retained_child_and_resets_for_a_new_child() {
-        let mut launcher = launcher(true); launcher.remember_child(child("normal"));
+        let mut launcher = launcher(true); start_fixture(&mut launcher, "normal");
         let first = launcher.discord_owned_game().unwrap();
         std::thread::sleep(Duration::from_millis(5)); assert_eq!(launcher.discord_owned_game(),Some(first.clone()));
-        wait_owned(launcher.noita_process.as_mut().unwrap()); assert!(launcher.discord_owned_game().is_none());
-        launcher.remember_child(child("normal")); let second = launcher.discord_owned_game().unwrap();
+        wait_owned(standard_child(&mut launcher)); assert!(launcher.discord_owned_game().is_none());
+        start_fixture(&mut launcher, "normal"); let second = launcher.discord_owned_game().unwrap();
         assert!(second.born > first.born); assert!(second.unix_start >= first.unix_start);
-        assert_eq!(launcher.discord_owned_game(),Some(second.clone())); wait_owned(launcher.noita_process.as_mut().unwrap());
+        assert_eq!(launcher.discord_owned_game(),Some(second.clone())); wait_owned(standard_child(&mut launcher));
     }
 
     #[test] fn unrelated_or_wrapper_child_and_forged_pid_do_not_activate_presence() {
         let mut stranger = child("normal").unwrap(); let mut empty = launcher(true);
         empty.discord_game = Some(crate::discord_presence::OwnedGame::synthetic(stranger.id(),Instant::now(),1));
         assert!(empty.discord_owned_game().is_none()); wait_owned(&mut stranger);
-        let mut wrapper = launcher(false); wrapper.remember_child(child("normal"));
+        let mut wrapper = launcher(false); start_fixture(&mut wrapper, "normal");
         assert!(wrapper.noita_process.is_some()); assert!(wrapper.discord_owned_game().is_none());
-        wait_owned(wrapper.noita_process.as_mut().unwrap());
+        wait_owned(standard_child(&mut wrapper));
     }
 
     #[test] fn actual_spawn_failure_never_creates_presence_identity() {

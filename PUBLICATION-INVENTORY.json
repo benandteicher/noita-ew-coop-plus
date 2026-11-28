@@ -1,6 +1,6 @@
 {
-  "baselineSourceZipSha256": "2e4bab110b6ad392f128bd7dccf41a22e2c0b31e48936563d338c0a47201f045",
-  "build": 26,
+  "baselineSourceZipSha256": "1900717d5882b99681fa0ef4813d9fbf9671aec0f7eaaedb529d558f0e7f0214",
+  "build": 27,
   "channel": "staging",
   "files": {
     ".gitignore": {
@@ -288,8 +288,8 @@
       "size": 182352
     },
     "noita_proxy/Cargo.toml": {
-      "sha256": "04702cc7a54e0ad8b674febb2c0c0214aa4c8ec07207b8a5facf7bcb30c2b7c6",
-      "size": 2448
+      "sha256": "f28e13ea903086861706408ed66ac38a30fc2141c00ef4f1b3d13964f751d53c",
+      "size": 2505
     },
     "noita_proxy/Cross.toml": {
       "sha256": "870648c0b04ab4b351295893c4e2ae04fe79cad21046d2a2ffd1a951fc76f353",
@@ -444,8 +444,8 @@
       "size": 4342
     },
     "noita_proxy/src/app.rs": {
-      "sha256": "815435411b7c27df6d25ebe5da660e40a616f687518a4af53bbc3ef9044ffc30",
-      "size": 98749
+      "sha256": "27e8c27e3b40260d44e09c488c637d3b9f86fc216127febab9a472266f6d98f1",
+      "size": 99272
     },
     "noita_proxy/src/audio_settings.rs": {
       "sha256": "c61adb76646c763f7d55a890107f3f1646194f7f778e707933a38a4371f48e3f",
@@ -460,16 +460,20 @@
       "size": 20185
     },
     "noita_proxy/src/bookkeeping/noita_launcher.rs": {
-      "sha256": "d73e39f09366b57126c6d4f98bc390a6496944c5ea0cddf4fa1415871f78e20b",
-      "size": 16256
+      "sha256": "ef95179d6d56ff7167e15e556678578277fffa8dd79b53c4f0a107ece0f4e6be",
+      "size": 17476
+    },
+    "noita_proxy/src/bookkeeping/private_noita.rs": {
+      "sha256": "783e09a0756ababc6daf5082a2da300a1fbb1d863b68e7f5bbd44cd7745ce79b",
+      "size": 9232
     },
     "noita_proxy/src/bookkeeping/releases.rs": {
       "sha256": "091f00527832e08cfe5fc1eccd42dc6c9aef26b48903da642e7ed807996aa2c4",
       "size": 7739
     },
     "noita_proxy/src/bookkeeping/run_settings.rs": {
-      "sha256": "c798d1be053119f2e5c684844e48e0ab22656dbc6bdf34a0a033820b7cad2842",
-      "size": 18946
+      "sha256": "671b2265254ab8298463a390a013e3cbe6606ea551fd843c5106139322a4b84f",
+      "size": 19886
     },
     "noita_proxy/src/bookkeeping/save_paths.rs": {
       "sha256": "b487288853fafdacc19a569e5a21cc831ed6b9e507031a7582e58ae7b8754d02",
@@ -496,8 +500,8 @@
       "size": 10242
     },
     "noita_proxy/src/discord_presence.rs": {
-      "sha256": "74bb8c5f412d4d0b43c59dc8bc3ab305f7f45d00c96d16166a64d60484d05f8c",
-      "size": 69018
+      "sha256": "c397b522ae579200f32a9bc3dea802afedb8474b6eabb3743c3a4baada362935",
+      "size": 69285
     },
     "noita_proxy/src/frozen_runtime.rs": {
       "sha256": "ad92d6d4a88277dd53a6393802389f1db11ecac2da6b9bfac37cae76653923ef",
@@ -528,8 +532,8 @@
       "size": 7793
     },
     "noita_proxy/src/net.rs": {
-      "sha256": "c692226fb7303032443773123754bb69e332b9e59bd324a807a2b570f3af57bc",
-      "size": 101123
+      "sha256": "9a62c880646ae4dbdcba179fd262ad762a2450188be48bcab0cc5e51ce62040b",
+      "size": 106902
     },
     "noita_proxy/src/net/audio.rs": {
       "sha256": "e5e7a63f719e5e2259e30f0e25a8c6b1a4c8a8254d2b60c79c60d35a89f0b0ec",
@@ -543,9 +547,13 @@
       "sha256": "0390b8c36d78602eae2884931375f7a0b60050e5ce0743790af4f79bced5b922",
       "size": 3089
     },
+    "noita_proxy/src/net/local_owner.rs": {
+      "sha256": "c2784bcf21f1f800f89932f0edeb174225e26e5bf7eb94d33765a359e2519afb",
+      "size": 4304
+    },
     "noita_proxy/src/net/messages.rs": {
-      "sha256": "ff603bc02585db37902614bd22883252b8c0fd7d9e3899ccd4f5ee4ecd00477a",
-      "size": 1926
+      "sha256": "bd7d6e5a8275bba917c7a7ad61ca1724b3743765bc4d97f87a69045a4a07b652",
+      "size": 2129
     },
     "noita_proxy/src/net/network_resource_tests.rs": {
       "sha256": "c2b07ed9c619fefd08ae4e9c558a3bff419e91c2a97e508868843257514c129b",
@@ -560,16 +568,16 @@
       "size": 1320
     },
     "noita_proxy/src/net/session_rules_tests.rs": {
-      "sha256": "082ca91e5dd7cdeda585b5222846de39c2084bc5d0be5252771dbc848d23d9bf",
-      "size": 14977
+      "sha256": "519e5d2cfe88210fcc04ee563210c703d387836be1c1897b09e0206f275148e4",
+      "size": 20050
     },
     "noita_proxy/src/net/steam_networking.rs": {
       "sha256": "e13c3a06dfaec943559784fd87200faa1cd274b00ca4f6a063c91fe2745d8273",
       "size": 33974
     },
     "noita_proxy/src/net/terrain_delivery_tests.rs": {
-      "sha256": "857a0f47ec8a63ae1a3fad71d0f54899ee74adb3709e026b9be8b5275dc3baea",
-      "size": 10127
+      "sha256": "68627b106f6fc896bbbe603260860238705fd0337e382fc6792e9c1268d8dcc5",
+      "size": 10495
     },
     "noita_proxy/src/net/world.rs": {
       "sha256": "074d9e5df9e114fb5a4c99dc16415c59cf173e53b14aac86cad4e945df1f1905",
@@ -704,7 +712,7 @@
       "size": 5460
     },
     "playtest/Playtest.cs": {
-      "sha256": "97d8a737f7202b1624c711ae250144940895956d7e24d7204432f222fa7769c1",
+      "sha256": "2c6380a87345220d5d826cd2972dfcd23c09f5460c63ce1fdf7cb3416e9fa05c",
       "size": 38749
     },
     "playtest/PlaytestMigration.cs": {
@@ -720,8 +728,8 @@
       "size": 7650
     },
     "playtest/PlaytestSession.cs": {
-      "sha256": "6e3b77e651e37d666f1dfae8b30269b96c3d63a4890db7bf6b28c6b82f31faa0",
-      "size": 25595
+      "sha256": "24ff33197ed77c506072ec984d11af3640cfcc1e7f25d1fd15099d4bb965bcbe",
+      "size": 26501
     },
     "playtest/PlaytestSessionProcessTests.cs": {
       "sha256": "7d6c666eb9054c0853ee598e10be67d7d62fca5cd010f131b52496cff3431aa6",
@@ -740,8 +748,8 @@
       "size": 6267
     },
     "playtest/STAGING-PLAYER-INSTRUCTIONS.txt": {
-      "sha256": "7d57782eb76936359263db02b359a2d58825fd960f2b87410e9c3b359f5b349a",
-      "size": 2744
+      "sha256": "a316a44f4da2759994ea0d3c2323e5523e5f7a78f1cce62f3719568a5ee8113f",
+      "size": 4110
     },
     "playtest/SessionDummyProxy.cs": {
       "sha256": "97d131144f0d1d9e18989910a101f873880bf18b1d730ea02e805999401c10d9",
@@ -1248,8 +1256,8 @@
       "size": 31128
     },
     "quant.ew/files/core/run_session.lua": {
-      "sha256": "a4d25d8ae06b02936b8ff6a9ac85654126a3642601c04641acc8b405f13bf448",
-      "size": 5326
+      "sha256": "b47b1f84f9988f609e456ed6fa4409f99ef7b389cdbc27e38dda1bfd78de65e9",
+      "size": 5869
     },
     "quant.ew/files/core/util.lua": {
       "sha256": "9ffde32e0f9d7cdf1030b9833154de3a5bd469ea941f3ec4df4a41090a3bc6ef",
@@ -1380,12 +1388,52 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "47d5517f5c0e32575afdfb5e17011374fce142f8749ece41ffdac6df31c11acb",
-      "size": 36511
+      "sha256": "26b6550b20a88aa0902f0042d90f041b7c7ecdee716b99655fc1650cbce54335",
+      "size": 45046
+    },
+    "quant.ew/files/system/coop_revival/emergency/down.png": {
+      "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
+      "size": 99
+    },
+    "quant.ew/files/system/coop_revival/emergency/left.png": {
+      "sha256": "297dd7cb7672f6bcef5a8660f15c9e0584d4112117ccdede0e4a7d02dba70a6c",
+      "size": 91
+    },
+    "quant.ew/files/system/coop_revival/emergency/pip-empty.png": {
+      "sha256": "740407b01363bdb5e2c97c8f55564686473419f2490ce73d15bdf145e7ddf639",
+      "size": 122
+    },
+    "quant.ew/files/system/coop_revival/emergency/pip-full.png": {
+      "sha256": "3fae9cd4c95dde4b283b33e8adfe97ec42caedb1f8a2b971d0a9440a2ad7d17c",
+      "size": 122
+    },
+    "quant.ew/files/system/coop_revival/emergency/right.png": {
+      "sha256": "364d9408cb6a870f2a59ca91ee2c568249da8a6d59e706d7c69bf8658cb93741",
+      "size": 89
+    },
+    "quant.ew/files/system/coop_revival/emergency/slot-next.png": {
+      "sha256": "5944376b4478509f1a4706c99cb93756b90c6679c01aff4d28a640b4d582c4d0",
+      "size": 123
+    },
+    "quant.ew/files/system/coop_revival/emergency/slot-pressed.png": {
+      "sha256": "f258c2d1ffaca5e44f6e94022549daff2f3bd1724d0908a55acf149dd93d1f09",
+      "size": 123
+    },
+    "quant.ew/files/system/coop_revival/emergency/slot.png": {
+      "sha256": "b053ea59bde67a7a1dafb13d7621d76e6089a6ff01083074c97483b4c11addd6",
+      "size": 123
+    },
+    "quant.ew/files/system/coop_revival/emergency/up.png": {
+      "sha256": "c7716d34a06763a6bf19f6d106b86ad8ec8b5ca7d3b0bfa9d8282a7cf3048eed",
+      "size": 99
+    },
+    "quant.ew/files/system/coop_revival/emergency_lives.lua": {
+      "sha256": "81967997cffe18a6d2b390b14411f1a8ef6f9e3ae4a54dbb322b632368e337c6",
+      "size": 6881
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "3482bd50c8e46c34c17c7079d33bf4db2676a1842890dd7459d21584f16523b7",
-      "size": 5414
+      "sha256": "f7b649778643484d5dd6b7e2b78bd5ad824cde239346fc0e52dfcd5648b24204",
+      "size": 5786
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
       "sha256": "4d870cbfb08a8cb90261bdd4e52cd70a994bedebabc15ae579e17a893a6b8f3d",
@@ -1396,16 +1444,16 @@
       "size": 3541
     },
     "quant.ew/files/system/coop_revival/placement.lua": {
-      "sha256": "3079b1e93b00ae2e09aa42e5669396510abbd418fd1624b6bb6d9726cbf575f9",
-      "size": 1320
+      "sha256": "714c590cc838e91f8a57ecac606158509e399dd80439e92ca11bc564948aa0e3",
+      "size": 1155
     },
     "quant.ew/files/system/coop_revival/portal_used.lua": {
       "sha256": "72eba2ff9188e815fcddf56d39ffed0e298e49f1b56d054cb9f5053ea61c54c1",
       "size": 410
     },
     "quant.ew/files/system/coop_revival/return_ui.lua": {
-      "sha256": "2127f7c026abc55b071f07df298e4af03299b691f053a88778187be1acd31815",
-      "size": 10048
+      "sha256": "e1dac63db1386a0ac787e16cf6013dcacb8ab1961b9ec754e9fa300053dce579",
+      "size": 10121
     },
     "quant.ew/files/system/coop_revival/ritual/emitter.xml": {
       "sha256": "a9919cb61eb79d14be539e53663032d362be125fa6ef9f36e656a84917df305b",
@@ -1524,8 +1572,8 @@
       "size": 99
     },
     "quant.ew/files/system/coop_revival/rules.lua": {
-      "sha256": "b5dcb657ed7d6693a1374cc4b8569d67909308ae49d6f98ecec80cdd042bd66e",
-      "size": 5539
+      "sha256": "965cb75598ae746d24d562924d3c0336673c663425abad08780f8bfcf0fc9a1a",
+      "size": 6654
     },
     "quant.ew/files/system/coop_revival/visuals.lua": {
       "sha256": "10b4f5981238113faf786afd3484ceeff22f1b19d6bfba3e0a6fd7c3d5604950",
@@ -2876,8 +2924,8 @@
       "size": 930
     },
     "quant.ew/files/system/polymorph/polymorph.lua": {
-      "sha256": "bb7d922a42057e3ee649b6797ed08a850d7875f65db77a41076ad4c0b1fbf17d",
-      "size": 9285
+      "sha256": "9006a033d4d2563bf53d6c7847755f1dd7a0ae042c86e981f117b641d22a58ac",
+      "size": 10265
     },
     "quant.ew/files/system/proxy_info.lua": {
       "sha256": "b5f64775862634cb496f38e3977646ee76ce6b7fbf454887167a2670042925b2",
@@ -3016,8 +3064,8 @@
       "size": 5917
     },
     "quant.ew/files/system/spectate/spectate.lua": {
-      "sha256": "4bf462874130f9f06687d2177120c1ca52c14d3d02f4fd4b464a667b58d09eca",
-      "size": 20949
+      "sha256": "64bb6d3746a5b570d53fa0be6e7d98986a549d7c72b756a2d70b421bb12ae275",
+      "size": 20988
     },
     "quant.ew/files/system/spectator_helps/shield_base.xml": {
       "sha256": "f1c56f83cd4374a5ffeccf49ec57d01f6036ea5a76fd962e91894d2255590f58",
@@ -3152,16 +3200,16 @@
       "size": 2100
     },
     "quant.ew/init.lua": {
-      "sha256": "64760ed310fcb2724e57b5c8c6ea9d8cc39a3114cf98521460955344068d1a6f",
-      "size": 29109
+      "sha256": "8b7787cc412f45bbead0cd4c0edb3a303ee7e9406264e1e7ba01984896bb32ab",
+      "size": 29144
     },
     "quant.ew/mod.xml": {
       "sha256": "e97b0af0cb68a753b688019df7864a9badd8a0875e1c504431382ae8d9eb53d6",
       "size": 783
     },
     "quant.ew/settings.lua": {
-      "sha256": "f70dce1be4975ef0a79dce45dde0cf36d19a98ae09488bf98b1494b40340fdc1",
-      "size": 28437
+      "sha256": "982f5ac15648a6644a65f08b206f62add319ac8c070125908b205fada63bcfbf",
+      "size": 28709
     },
     "quant.ew/translations.csv": {
       "sha256": "28402c09b2414b85f5b534d660c57446bc8701be0c55dbd220d5d5461b922311",
@@ -3304,8 +3352,8 @@
       "size": 1037
     },
     "tests/coop_fixture.lua": {
-      "sha256": "4ab6b3bef36286bd0ba16a38e1f0d24a8f7e5952985de935aeb85f3d4599be6e",
-      "size": 12224
+      "sha256": "656f36c042f96b799df50cf1362a2362bc9455109d2ded29d6a808c2008b8be7",
+      "size": 12645
     },
     "tests/income_fixture.lua": {
       "sha256": "6e0a21512dc5ca95efb2abf8cafe6e018653b52f1758d3f0dc5e6368a04d29a9",
@@ -3328,8 +3376,8 @@
       "size": 5821
     },
     "tests/test_coop_revival.py": {
-      "sha256": "a5e0cb9cd4e4f60bf5c3b11d65e95cb5ad43973d30704a37466b90ee26f2334c",
-      "size": 36343
+      "sha256": "ef945a7eef187158c3c09685e4593929f2025f2bffea63710ba588e57c48ec99",
+      "size": 51595
     },
     "tests/test_discord_status_bridge.py": {
       "sha256": "9db232a0676a67d326adbbfddc4009746d195116d0add780f0ebcb60ff7c4831",
@@ -3697,6 +3745,6 @@
     }
   },
   "schema": 1,
-  "treeInventorySha256": "4d0bd129c52a22fe79af18f41bc179ff0556e1f1a7855a5c1526098f7e8b4f3a",
-  "version": "1.9.18.19"
+  "treeInventorySha256": "bf0d1f0af6b63801557f067274757e22d3a0a32404efd30fbb98e4724eb23651",
+  "version": "1.9.18.20"
 }

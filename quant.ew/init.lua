@@ -20,6 +20,7 @@ ctx = dofile_once("mods/quant.ew/files/core/ctx.lua")
 util = dofile_once("mods/quant.ew/files/core/util.lua")
 net = dofile_once("mods/quant.ew/files/core/net.lua")
 local run_session = dofile_once("mods/quant.ew/files/core/run_session.lua")
+ctx.cap.run_session = run_session
 local discord_status = dofile_once("mods/quant.ew/files/core/discord_status.lua")
 inventory_helper = dofile_once("mods/quant.ew/files/core/inventory_helper.lua")
 player_fns = dofile_once("mods/quant.ew/files/core/player_fns.lua")

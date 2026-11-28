@@ -2,6 +2,21 @@ local rpc = net.new_rpc_namespace()
 
 local module = {}
 
+local function is_grounded_statue(ent)
+    return ctx.proxy_opt.local_health_alternate_dont_run and EntityHasTag(ent, "heart_statue")
+end
+
+local function tag_statue_streaming(ent)
+    if not is_grounded_statue(ent) then return end
+    local stream = EntityGetFirstComponentIncludingDisabled(ent, "StreamingKeepAliveComponent")
+    if not stream then
+        return EntityAddComponent2(ent, "StreamingKeepAliveComponent", { _tags = "enabled_in_world" })
+    end
+    -- Pickup and throw toggle keepalive alongside the grounded statue's physics.
+    if not ComponentHasTag(stream, "enabled_in_world") then ComponentAddTag(stream, "enabled_in_world") end
+    return stream
+end
+
 local function entity_changed(force)
     if force == nil then
         force = false
@@ -24,7 +39,12 @@ local function entity_changed(force)
             end
         end
 
-        rpc.change_entity({ data = util.serialize_entity(ctx.my_player.entity) })
+        local ent = ctx.my_player.entity
+        local stream = tag_statue_streaming(ent)
+        if stream then
+            EntitySetComponentIsEnabled(ent, stream, EntityGetRootEntity(ent) == ent)
+        end
+        rpc.change_entity({ data = util.serialize_entity(ent) })
     else
         rpc.change_entity(nil)
         local controls = EntityGetFirstComponentIncludingDisabled(ctx.my_player.entity, "ControlsComponent")
@@ -169,6 +189,8 @@ local function apply_seri_ent(player_data, seri_ent)
         EntityAddTag(ent, "ew_no_enemy_sync")
         EntityAddTag(ent, "ew_client")
 
+        tag_statue_streaming(ent)
+
         local damage_model = EntityGetFirstComponent(ctx.my_player.entity, "DamageModelComponent")
         if damage_model ~= nil then
             ComponentSetValue2(damage_model, "wait_for_kill_flag_on_death", true)
@@ -223,7 +245,7 @@ rpc.opts_reliable()
 function rpc.change_entity(seri_ent)
     last_seri_ent[ctx.rpc_peer_id] = seri_ent
     apply_seri_ent(ctx.rpc_player_data, seri_ent)
-    if ctx.rpc_player_data ~= nil then
+    if ctx.rpc_player_data ~= nil and not is_grounded_statue(ctx.rpc_player_data.entity) then
         local stream =
             EntityGetFirstComponentIncludingDisabled(ctx.rpc_player_data.entity, "StreamingKeepAliveComponent")
         if stream ~= nil then

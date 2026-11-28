@@ -1,23 +1,46 @@
-CO-OP+ STAGING 1.9.18.19 build 26
+CO-OP+ STAGING 1.9.18.20 build 27
 
 Extract this ZIP into a fresh local folder on each PC. Keep Steam open,
 open Co-op+ Staging.exe and select Launch Staging. If asked, choose the
 noita.exe from your own installation. Keep both PCs on the same Staging
 build. Staging stores its own game, preferences, saves and proxy state
-under staging-private. Keep your existing Stable and TEST folders.
+under staging-private.
 
 First setup imports supported video, audio and bindings from the local
 Noita profile. Review the settings in Noita. Changes you make in Staging
 stay with Staging. The first launch uses a validated window size.
 
-For a new host run, Local Health / Alternate, Cooperative Revival, held
-statue revival, New Holy Mountain arrival revival, separate-wallet income
-and shop spell hover start enabled. Pooled Share Gold starts off. Ping+
-is available. Discord activity starts on and area names start off.
-For an existing Staging run, choose Continue in both the proxy and Noita.
+For a two-PC Steam playtest
 
-Close the game and proxy normally to keep Continue. To rejoin an open
-lobby, reopen Noita through its proxy and choose Continue. If the proxy
+1. Keep Steam open on both PCs. The host creates a private Steam lobby in
+   Co-op+ and copies the lobby code to send to the guest. The guest copies the
+   code and selects Connect to lobby in clipboard. The guest waits for the
+   host's world to be confirmed.
+2. On the host, confirm Local Health / Alternate in the proxy's Game Settings.
+   Select Start Noita. In Noita select New Game, then Mod settings. Expand
+   Entangled Worlds: Co-op+. Keep Enable Cooperative Revival on and turn
+   Emergency Lives on. Choose Apply & Return, then the normal New Game tile.
+   Emergency Lives starts off and applies to a fresh run.
+3. When the guest's proxy says the host world is confirmed, select Start Noita
+   on the guest PC. Select New Game for this new world. Each player has one
+   personal charge. The pip under the resource bars shows that player's balance.
+4. While dead, click the strip or press F7 to arm it. Enter the four arrows
+   shown, using the keyboard or clicking the cells, to return near a living
+   teammate. Cancel and ordinary statue rescue leave the charge available.
+5. After a paired Game Over, keep both proxies open. Close the guest's Game
+   Over window. The host selects New Game in Noita. If the host game closes,
+   select Start Noita in the same host proxy, then New Game in Noita. Wait for
+   confirmation in the guest proxy, then Start Noita and pick New Game on the
+   guest. Check that Escape opens Pause on both PCs.
+
+Keep held statue revival, Holy Mountain arrival revival, separate-wallet
+income and shop spell hover at their defaults for this playtest. Discord
+activity starts on and area names start off.
+
+Save & Quit in Noita to keep the current character and charge. To rejoin
+while the host keeps playing, select Start Noita in the same guest proxy and
+choose native Continue. To resume later, choose Continue for the matching
+world in the host proxy and then in Noita on both PCs. If the proxy
 reports a world mismatch, keep both stopped folders and check the game
 and proxy choices. A paused terrain chunk needs separate attention.
 Keep each player's own backup from the same coordinated stop.
@@ -28,16 +51,15 @@ diagnostic events and privacy markers for withheld text.
 Match the R- labels in INDEX.txt between PCs for accepted shared runs.
 Use UTC time and role for failed attempts with no recorded shared run.
 
-With an existing build 25 installation, close Noita and the proxy. Open
+With an existing build 26 installation, close Noita and the proxy. Open
 your existing Co-op+ Staging.exe, select Check for update and confirm
-build 26. Your launcher EXE, private run, preferences and logs stay in
-the same folder. Choose Continue in the proxy and Noita.
+build 27. Use the same folder. Start a fresh run to opt into Emergency Lives.
 
 The launcher in this fresh Windows ZIP uses full color in Explorer and
 grayscale while running. The proxy stays in color. The game window uses
 the artwork from your local Noita copy when available.
 
-Build 26 keeps build 25's retry for a confirmed transparent texel in
+Staging keeps build 25's retry for a confirmed transparent texel in
 textured liquids, including steelmoss, on the supported Windows engine. Existing
 terrain quarantines are retained. Guest-side steelmoss repair remains a
 playtest objective. Keep both players' stopped backups if a pause recurs.

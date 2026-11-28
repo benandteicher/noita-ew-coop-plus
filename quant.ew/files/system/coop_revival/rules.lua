@@ -13,6 +13,7 @@ function M.settings(get)
     return {
         enabled = get("enabled") == true,
         statue = get("statue") ~= false,
+        emergency_lives = get("emergency_lives") == true,
         seconds = integer(get("seconds"), 5, 1, 120),
         allowance = mode,
         count = integer(get("count"), 3, 1, 100),
@@ -35,6 +36,7 @@ function M.migrate(state)
     if r.manual == nil then r.manual = false end
     if r.offer_return == nil then r.offer_return = false end
     if r.return_limit == nil then r.return_limit = 1 end
+    if r.emergency_lives == nil or not state.emergency_world then r.emergency_lives = false end
     state.return_serial = state.return_serial or 0
     for _, p in pairs(state.players) do
         p.returns = p.returns or {}
@@ -69,6 +71,16 @@ function M.remaining(state, peer)
     return math.max(0, r.count - p[r.allowance])
 end
 
+function M.admit_emergency(state, peer, receipt)
+    local world = state.emergency_world
+    if not state.rules.emergency_lives or not world or type(receipt) ~= "table"
+        or receipt.kind ~= "new" or world.run ~= receipt.run or world.rules ~= receipt.rules then return false end
+    local p = M.player(state, peer)
+    if p.emergency_lives ~= nil then return false end
+    p.emergency_lives = 1
+    return true
+end
+
 function M.checkpoint(state, key)
     if state.checkpoints[key] then return false end
     state.checkpoints[key] = true
@@ -94,6 +106,8 @@ function M.reserve(state, peer, death, reason, x, y, carrier, offer)
     if death <= p.resolved or death ~= p.death or p.pending then return nil end
     if reason == "statue" and (not state.rules.statue or M.remaining(state, peer) == 0) then return nil end
     if reason == "return" and (not offer or M.return_remaining(state,peer,offer.room.stage)==0) then return nil end
+    if reason == "emergency" and (not state.rules.emergency_lives or p.emergency_lives ~= 1
+        or not state.emergency_world or not carrier or not offer) then return nil end
     state.serial = state.serial + 1
     -- Freeze health when authorized, including while placement is waiting.
     p.pending = { death = death, id = state.serial, reason = reason, x = x, y = y, carrier = carrier,
@@ -102,6 +116,9 @@ function M.reserve(state, peer, death, reason, x, y, carrier, offer)
         p.pending.return_run=state.return_run
         p.pending.return_room,p.pending.return_stage,p.pending.offer=offer.room,offer.room.stage,offer.id
         p.pending.return_location=p.location
+    elseif reason == "emergency" then
+        p.pending.emergency_run = state.emergency_world.run
+        p.pending.request = offer.request
     end
     return p.pending
 end
@@ -118,6 +135,7 @@ function M.finish(state, peer, death, id, success)
         if t.reason=="return" then
             p.returns=p.returns or{};p.returns[t.return_stage]=(p.returns[t.return_stage]or 0)+1
         end
+        if t.reason == "emergency" then p.emergency_lives = 0 end
         p.resolved, p.death, p.auto = death, 0, nil
     end
     p.pending = nil

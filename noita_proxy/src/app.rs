@@ -1104,6 +1104,12 @@ impl App {
                 else if local_connected {
                     ui.colored_label(Color32::YELLOW,"Choose New Game or Continue in Noita to confirm the world. If startup times out, read the proxy error before retrying.");
                 }
+                else if crate::frozen_runtime::staging() && netman.peer.is_host()
+                    && session.connection_generation > 0
+                    && session.intent == crate::bookkeeping::run_settings::RunIntent::New {
+                    ui.colored_label(Color32::YELLOW,
+                        "If Noita closed after Game Over, select Start Noita here and choose New Game. Keep this lobby open.");
+                }
                 else if session.locked {
                     let message = if session.saved_session.is_some() || session.intent == crate::bookkeeping::run_settings::RunIntent::Legacy {
                         "Start Noita and choose Continue on your matching saved run."
@@ -1228,9 +1234,10 @@ impl App {
                                 if start_auto || ui.button(tr("launcher_start_game")).clicked() {
                                     if netman.prepare_game_launch().is_err(){return;}
                                     info!("Starting the game now");
-                                    token.start_game(
+                                    let owned = token.start_game(
                                         netman.actual_noita_port.load(Ordering::Relaxed),
                                     );
+                                    netman.remember_private_game(owned);
                                     self.can_start_automatically = false;
                                 }
                             }

@@ -21,13 +21,14 @@ use std::{
     env,
     fmt::Display,
     io::{self},
-    net::{SocketAddr, TcpListener},
+    net::{SocketAddr, TcpListener, TcpStream},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 use world::WorldManager;
 
 use crate::lobby_code::LobbyKind;
+use crate::discord_presence::OwnedGame;
 use crate::mod_manager::get_mods;
 use crate::net::world::world_model::chunk::{Pixel, PixelFlags};
 use crate::net::world::world_model::{ChunkCoord, ChunkData};
@@ -45,6 +46,7 @@ use tangled::Reliability;
 use tracing::{error, info, warn};
 mod audio;
 mod des;
+mod local_owner;
 pub mod messages;
 mod proxy_opt;
 mod discord_status_bridge;
@@ -104,6 +106,15 @@ pub(crate) struct NetInnerState {
     gated_outbound: Vec<Vec<u8>>,
     gated_inbound: Vec<Vec<u8>>,
     gate_bytes:usize,gate_started:Option<Instant>,gate_error:Option<String>,
+    retiring_local_run: bool,
+    next_host_rules: Option<RuleAdvertisement>,
+    connected_game: Option<OwnedGame>,
+    native_restart: Option<OwnedWipe>,
+}
+
+struct OwnedWipe {
+    game: OwnedGame,
+    previous_world: String,
 }
 const MAX_WORLD_GATE_BYTES:usize=64*1024*1024;
 const MAX_WORLD_GATE_MESSAGES:usize=8192;
@@ -131,6 +142,7 @@ impl NetInnerState {
     }
 
     pub(crate) fn try_ms_write(&mut self, data: &NoitaInbound) {
+        if self.retiring_local_run { return; }
         if self.ms.is_some() && !self.local_world_ready && !self.initializing_local {self.hold_world_message(bitcode::encode(data),false);return;}
         if let Some(ws) = &mut self.ms
             && let Err(err) = ws.write(data)
@@ -259,6 +271,7 @@ pub struct NetManager {
     pub continue_running: AtomicBool,
     pub accept_local: AtomicBool,
     pub local_connected: AtomicBool,
+    private_game: Mutex<Option<OwnedGame>>,
     pub stopped: AtomicBool,
     pub error: Mutex<Option<io::Error>>,
     pub init_settings: NetManagerInit,
@@ -309,6 +322,7 @@ impl NetManager {
             continue_running: AtomicBool::new(true),
             accept_local: AtomicBool::new(false),
             local_connected: AtomicBool::new(false),
+            private_game: Mutex::new(None),
             stopped: AtomicBool::new(false),
             error: Default::default(),
             init_settings: init,
@@ -504,6 +518,10 @@ impl NetManager {
             had_a_disconnect: false,
             flags: self.init_settings.save_state.load().unwrap_or_default(),
             local_world_ready: crate::frozen_runtime::ID.is_none(),initializing_local:false,gated_outbound:Vec::new(),gated_inbound:Vec::new(),gate_bytes:0,gate_started:None,gate_error:None,
+            retiring_local_run: false,
+            next_host_rules: None,
+            connected_game: None,
+            native_restart: None,
             audio: audio_state,
         };
         let mut save_guard=SessionSaveGuard {state:self.init_settings.save_state.clone(),successful:false};
@@ -559,6 +577,9 @@ impl NetManager {
             if state.ms.is_none() && (self.accept_local.load(Ordering::SeqCst) || awaiting_launched_game) {
                 thread::sleep(Duration::from_millis(10));
                 if let Ok((mut stream, addr)) = local_server.accept() {
+                    if !self.check_local_stream_owner(&stream, &mut state) {
+                        continue;
+                    }
                     info!("New stream incoming from {}", addr);
                     stream.set_nodelay(true).ok();
                     stream.set_nonblocking(false).ok();
@@ -648,7 +669,9 @@ impl NetManager {
                 let msg = ws.try_read();
                 match msg {
                     Ok(Some(msg)) => {
-                        self.handle_mod_message_2(msg, &mut state, &sendm);
+                        if !state.retiring_local_run {
+                            self.handle_mod_message_2(msg, &mut state, &sendm);
+                        }
                     }
                     Ok(None) => break,
                     Err(err) => {
@@ -761,6 +784,7 @@ impl NetManager {
         if !std::mem::take(&mut state.had_a_disconnect) {
             return;
         }
+        state.connected_game = None;
         *self.discord_status.lock().unwrap() = crate::discord_presence::LocalStatus {
             context: None, area: None, received_at: Some(Instant::now()),
         };
@@ -793,6 +817,11 @@ impl NetManager {
             state.des.noita_disconnected(self.peer.my_id());
         }
         self.local_connected.store(false, Ordering::SeqCst);
+        if std::mem::take(&mut state.retiring_local_run)
+            && let Some(advertisement) = state.next_host_rules.take()
+        {
+            self.accept_host_rules(advertisement, state);
+        }
     }
     fn save_host_checkpoint(&self, state: &NetInnerState) -> io::Result<()> {
         let disk = &self.init_settings.save_state;
@@ -995,6 +1024,11 @@ impl NetManager {
                 if src!=self.peer.host_id() || self.is_host(){warn!("Ignoring non-host session rules from {src}");return;}
                 self.accept_host_rules(advertisement, state);
             },
+            NetMsg::RunWiped { run_id, rules_id } => {
+                if src == self.peer.host_id() && !self.is_host() {
+                    self.accept_host_wipe(run_id, rules_id, state);
+                }
+            }
             NetMsg::ModRaw { data } => {
                 state.try_ms_write(&ws_encode_mod(src, &data));
             }
@@ -1003,7 +1037,9 @@ impl NetManager {
                     state.try_ms_write(&ws_encode_mod(src, &decompressed));
                 }
             }
-            NetMsg::WorldMessage(msg) => state.world.handle_msg(src, msg),
+            NetMsg::WorldMessage(msg) => {
+                if !state.retiring_local_run { state.world.handle_msg(src, msg); }
+            }
             NetMsg::PlayerColor(rgb, host, pong, name) => {
                 info!("Player appearance created for {}", src);
                 // Create proper appearance files for new player.
@@ -1157,10 +1193,37 @@ impl NetManager {
         let session=self.session_rules.lock().unwrap();
         RuleAdvertisement {settings:self.settings.lock().unwrap().clone(),run_id:session.run_id,rules_id:session.rules_id,locked:session.locked,ready:session.game_received && session.failure.is_none(),legacy_unverified:session.legacy_unverified}
     }
+
+    fn accept_host_wipe(&self, run_id: u64, rules_id: u64, state: &mut NetInnerState) {
+        let session = self.session_rules.lock().unwrap();
+        if crate::frozen_runtime::ID.is_none() || !state.local_world_ready || !session.host_rules_received
+            || !session.game_received || session.failure.is_some()
+            || (run_id, rules_id) != (session.run_id, session.rules_id)
+        {
+            return;
+        }
+        // Keep the old game attached until it closes. Its already queued
+        // game-over can render, but it must not see the next run's traffic.
+        self.accept_local.store(false, Ordering::SeqCst);
+        self.init_settings.save_state.mark_game_not_started();
+        state.retiring_local_run = true;
+        state.local_world_ready = false;
+        state.gated_outbound.clear();
+        state.gated_inbound.clear();
+        state.gate_bytes = 0;
+        state.gate_started = None;
+        state.world.terrain_connection_reset();
+        crate::startup_diagnostics::event("host-wipe-retired", "Waiting for the old guest Noita to close.");
+    }
+
     fn accept_host_rules(&self, advertisement: RuleAdvertisement, state: &mut NetInnerState) {
         let mut session = self.session_rules.lock().unwrap();
         let same = session.host_rules_received && session.run_id == advertisement.run_id
             && session.rules_id == advertisement.rules_id;
+        if state.retiring_local_run {
+            if !same { state.next_host_rules = Some(advertisement); }
+            return;
+        }
         if !same && (session.launch_prepared || state.ms.is_some()) {
             drop(session);
             self.fail_agreement("host-run-changed-during-launch",
@@ -1226,6 +1289,32 @@ impl NetManager {
         drop(session);if applied && crate::frozen_runtime::ID.is_some(){self.broadcast(&NetMsg::SessionRules(advertisement),Reliability::Reliable);}
         applied
     }
+    pub(crate) fn remember_private_game(&self, game: Option<OwnedGame>) {
+        if self.is_host() && crate::frozen_runtime::staging()
+            && crate::frozen_runtime::private_root().is_some()
+        {
+            *self.private_game.lock().unwrap() = game;
+        }
+    }
+
+    fn check_local_stream_owner(&self, stream: &TcpStream, state: &mut NetInnerState) -> bool {
+        let game = self.private_game.lock().unwrap().clone();
+        state.connected_game = game.filter(|game| local_owner::owns_stream(game, stream));
+        if state.native_restart.as_ref().is_some_and(|restart| !restart.game.is_alive()) {
+            // A game that exited needs the ordinary stopped launch path.
+            state.native_restart = None;
+        }
+        if let Some(restart) = &state.native_restart {
+            if state.connected_game.as_ref() != Some(&restart.game) {
+                // Do not consume the request or latch the lobby on a stream
+                // from some other process.
+                crate::startup_diagnostics::event("native-restart-stream-refused", "The incoming stream did not belong to the owned Noita.");
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn prepare_game_launch(&self)->io::Result<()> {
         let result=self.prepare_game_launch_inner();if let Err(error)=&result{self.report_preparation_failure(error);}result
     }
@@ -1320,7 +1409,17 @@ impl NetManager {
     }
     fn on_ms_connection(self: &Arc<NetManager>, state: &mut NetInnerState)->io::Result<()> {
         if crate::frozen_runtime::ID.is_some() {
-            let generation = self.session_rules.lock().unwrap().begin_connection()?;
+            let generation = {
+                let mut session = self.session_rules.lock().unwrap();
+                if let Some(restart) = state.native_restart.take() {
+                    if state.connected_game.as_ref() != Some(&restart.game) || !restart.game.is_alive() {
+                        return Err(io::Error::new(io::ErrorKind::WouldBlock, "The original noita process closed."));
+                    }
+                    session.prepare_owned_wipe(restart.previous_world)?;
+                    crate::startup_diagnostics::event("native-restart-armed-redeemed", "Same private Noita process; a different actual world is required.");
+                }
+                session.begin_connection()?
+            };
             if !self.is_host() && !self.accept_local.load(Ordering::SeqCst) {
                 return Err(io::Error::new(io::ErrorKind::WouldBlock,
                     "The host closed their game during this launch. Close Noita and wait for the host's confirmed world before trying again."));
@@ -1694,8 +1793,27 @@ impl NetManager {
             },
             Some("game_over") => {
                 if self.is_host() {
+                    let mut native_restart = None;
+                    if crate::frozen_runtime::ID.is_some() {
+                        let session = self.session_rules.lock().unwrap();
+                        if !state.local_world_ready || !session.game_received || session.failure.is_some() {
+                            return;
+                        }
+                        if let (Some(game), Some(previous_world)) = (&state.connected_game, &session.verified_session) {
+                            if game.is_alive() {
+                                native_restart = Some(OwnedWipe { game: game.clone(), previous_world: previous_world.clone() });
+                            }
+                        }
+                        let retired = NetMsg::RunWiped { run_id: session.run_id, rules_id: session.rules_id };
+                        drop(session);
+                        self.broadcast(&retired, Reliability::Reliable);
+                    }
                     info!("Game over, resending game settings");
-                    self.end_run(state)
+                    self.end_run(state);
+                    if native_restart.is_some() {
+                        crate::startup_diagnostics::event("native-restart-armed", "Waiting for the original private game after Game Over.");
+                    }
+                    state.native_restart = native_restart;
                 }
             }
             Some("cam_pos") => {
@@ -1982,6 +2100,7 @@ impl NetManager {
 
     fn end_run(&self, state: &mut NetInnerState) {
         let mut session=self.session_rules.lock().unwrap();
+        state.native_restart = None;
         self.init_settings.save_state.mark_game_not_started();
         if crate::frozen_runtime::ID.is_none() {
             self.init_settings.save_state.reset();

@@ -138,6 +138,9 @@ local function build_settings()
             ui_description = "Host rules, locked for each saved run. Cooperative Revival above requires Local Health / Alternate in the proxy. Both players need this build.",
             settings = {
                 { id = "coop_statue", ui_name = "Held-statue revival", value_default = true, scope = MOD_SETTING_SCOPE_NEW_GAME },
+                { id = "coop_emergency_lives", ui_name = "Emergency Lives", value_default = false,
+                    ui_description = "Unlocks one personal emergency return per player in a verified new run.",
+                    scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_seconds", ui_name = "Statue channel seconds", value_default = 5, value_min = 1, value_max = 120,
                     value_display_multiplier = 1, value_display_formatting = " $0 seconds", scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_allowance", ui_name = "Statue allowance per recipient", value_default = "unlimited",

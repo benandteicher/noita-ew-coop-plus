@@ -9,7 +9,7 @@ fn manager()->Arc<NetManager> {
 }
 fn inner(manager:&Arc<NetManager>)->NetInnerState {
     let (world,_,_,_,_)=WorldManager::new(true,manager.peer.my_id(),manager.init_settings.save_state.clone());
-    NetInnerState {ms:None,world,des:DesManager::new(true,manager.init_settings.save_state.clone()),audio:None,explosion_data:Vec::new(),had_a_disconnect:false,flags:Default::default(),local_world_ready:false,initializing_local:false,gated_outbound:Vec::new(),gated_inbound:Vec::new(),gate_bytes:0,gate_started:None,gate_error:None}
+    NetInnerState {ms:None,world,des:DesManager::new(true,manager.init_settings.save_state.clone()),audio:None,explosion_data:Vec::new(),had_a_disconnect:false,flags:Default::default(),local_world_ready:false,initializing_local:false,gated_outbound:Vec::new(),gated_inbound:Vec::new(),gate_bytes:0,gate_started:None,gate_error:None,retiring_local_run:false,next_host_rules:None,connected_game:None,native_restart:None}
 }
 fn alternate()->GameSettings {GameSettings{game_mode:Some(GameMode::LocalHealth(LocalHealthMode::Alternate)),..Default::default()}}
 
@@ -182,4 +182,96 @@ async fn session_rules_end_run_draft_keeps_the_last_accepted_proxy_files() {
     assert_eq!(manager.session_rules.lock().unwrap().intent, RunIntent::New);
     assert_eq!(fs::read(previous).unwrap(), b"stopped checkpoint sentinel");
     assert!(!manager.rule_advertisement().ready);
+}
+
+#[tokio::test]
+async fn session_rules_host_wipe_waits_for_old_guest_game_to_detach() {
+    if crate::frozen_runtime::ID.is_none() { return; }
+    let manager = manager();
+    let mut state = inner(&manager);
+    let mut prior = manager.rule_advertisement();
+    prior.locked = true;
+    prior.ready = true;
+    prior.settings = alternate();
+    manager.accept_host_rules(prior.clone(), &mut state);
+    {
+        let mut session = manager.session_rules.lock().unwrap();
+        session.prepare_stopped_identity(None, false).unwrap();
+        session.begin_connection().unwrap();
+        session.game_received = true;
+    }
+    state.local_world_ready = true;
+    manager.accept_host_wipe(prior.run_id, prior.rules_id ^ 1, &mut state);
+    assert!(!state.retiring_local_run);
+    manager.accept_host_wipe(prior.run_id, prior.rules_id, &mut state);
+    assert!(state.retiring_local_run && !state.local_world_ready);
+    assert!(!manager.accept_local.load(Ordering::SeqCst));
+    manager.accept_host_rules(prior.clone(), &mut state);
+    assert!(!manager.accept_local.load(Ordering::SeqCst), "retired readiness cannot return");
+    let next = RuleAdvertisement { run_id: prior.run_id ^ 1, rules_id: prior.rules_id ^ 1, ..prior };
+    manager.accept_host_rules(next.clone(), &mut state);
+    assert_eq!(manager.rule_advertisement().run_id, prior.run_id);
+    assert!(manager.session_rules.lock().unwrap().failure.is_none());
+    state.disconnect_local();
+    manager.finish_local_disconnect(&mut state);
+    assert_eq!(manager.rule_advertisement().run_id, next.run_id);
+    assert!(manager.accept_local.load(Ordering::SeqCst));
+    let mut session = manager.session_rules.lock().unwrap();
+    assert!(session.begin_connection().is_err(), "same proxy must still check the stopped guest save");
+    session.prepare_stopped_identity(Some("old-guest-character".into()), false).unwrap();
+    assert_eq!(session.begin_connection().unwrap(), 2);
+    let bad = WorldReceipt::parse(&format!(
+        "1 {} continue {:016x} {:016x} LocalAlternate 1 player",
+        run_settings::hex_text("old-guest-character"), prior.run_id, prior.rules_id
+    )).unwrap();
+    assert!(session.accept_receipt(&bad, &next.settings, false).is_err());
+}
+
+#[test]
+fn session_rules_owned_wipe_requires_a_different_actual_world_and_consumes_once() {
+    let mut rules = SessionRules::default();
+    assert!(rules.prepare_owned_wipe(String::new()).is_err());
+    let retired = "previous verified world";
+    rules.prepare_owned_wipe(retired.into()).unwrap();
+    assert!(rules.prepare_owned_wipe(retired.into()).is_err(), "replace an unspent authorization");
+    assert_eq!(rules.begin_connection().unwrap(), 1);
+    assert!(rules.begin_connection().is_err(), "redeem the same authorization twice");
+    assert!(rules.prepare_owned_wipe(retired.into()).is_err(), "same run already locked");
+    let receipt = |actual: &str| WorldReceipt::parse(&format!(
+        "1 {} new {:016x} {:016x} LocalAlternate 1 player",
+        run_settings::hex_text(actual), rules.run_id, rules.rules_id
+    )).unwrap();
+    let previous = receipt(retired);
+    let fresh = receipt("different world");
+    assert!(rules.accept_receipt(&previous, &alternate(), true).is_err());
+    assert!(!rules.game_received);
+    rules.accept_receipt(&fresh, &alternate(), true).unwrap();
+    assert!(rules.game_received);
+    rules.intent = RunIntent::Continue;
+    rules.disconnect();
+    assert!(rules.prepare_owned_wipe("different world".into()).is_err());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn session_rules_unrelated_connection_cannot_redeem_an_armed_wipe() {
+    let manager = manager();
+    let mut state = inner(&manager);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (server, _) = listener.accept().unwrap();
+    let claimed_game = OwnedGame::synthetic(u32::MAX, Instant::now(), 0);
+    let actual_client = OwnedGame::synthetic(std::process::id(), Instant::now(), 0);
+    *manager.private_game.lock().unwrap() = Some(actual_client.clone());
+    let previous = "agreed-old-world";
+    state.native_restart = Some(OwnedWipe {
+        game: claimed_game,
+        previous_world: previous.into(),
+    });
+    assert!(!manager.check_local_stream_owner(&server, &mut state));
+    assert_eq!(state.native_restart.as_ref().unwrap().previous_world, previous);
+    assert!(!manager.session_rules.lock().unwrap().launch_prepared);
+    assert!(manager.session_rules.lock().unwrap().failure.is_none());
+    state.native_restart = Some(OwnedWipe { game: actual_client, previous_world: previous.into() });
+    assert!(manager.check_local_stream_owner(&server, &mut state));
 }

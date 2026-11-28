@@ -102,7 +102,7 @@ function M.input(focused)
     local ng=status and(status.ng or(status.room and status.room.ng))
     if ng and ng~=(tonumber(SessionNumbersGetValue('NEW_GAME_PLUS_COUNT'))or 0)then M.receive(nil,'Mountain return is no longer available.',now)end
     if status and now>(expires or 0)then M.receive(nil,'Mountain return is no longer available.',now)end
-    if blocked()or not focused then armed=false;view=nil;ctx.coop_return_bounds=nil;return end
+    if blocked()or not focused or ctx.coop_emergency_input_block then armed=false;view=nil;ctx.coop_return_bounds=nil;return end
     if not status or status.pending or requested then return end
     if not down and not just then armed=true end
     if armed and just then
@@ -116,7 +116,7 @@ function M.confirm(focused,send)
     -- post-update before sending so opening a blocking UI cannot leak a request.
     local q=queued;queued=nil
     if not q then return end
-    if focused and not blocked()and status and status.id==q.id and not status.pending
+    if focused and not blocked()and not ctx.coop_emergency_input_block and status and status.id==q.id and not status.pending
         and GameHasFlagRun('ew_flag_notplayer_active')then send(q.death,q.id,q.run)
     else requested=false;armed=false;pressed_at=nil end
 end

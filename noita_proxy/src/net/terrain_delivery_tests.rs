@@ -43,6 +43,10 @@ fn state() -> NetInnerState {
         had_a_disconnect: false,
         flags: Default::default(),
         local_world_ready:true,initializing_local:false,gated_outbound:Vec::new(),gated_inbound:Vec::new(),gate_bytes:0,gate_started:None,gate_error:None,
+        retiring_local_run: false,
+        next_host_rules: None,
+        connected_game: None,
+        native_restart: None,
     }
 }
 

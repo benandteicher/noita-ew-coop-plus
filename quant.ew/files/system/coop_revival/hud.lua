@@ -1,6 +1,7 @@
 -- Presentation only. Never owns revival timing, RPCs, or run bookkeeping.
 local M = {}
 local pixel = "data/ui_gfx/empty_white.png" -- vanilla 2x2 white image
+local pip = "mods/quant.ew/files/system/coop_revival/emergency/pip-"
 local padding = 6
 
 local function clean(text)
@@ -82,11 +83,16 @@ function M.opacity()
     return math.max(0, math.min(100, value)) / 100
 end
 
-function M.render(gui, status, hidden)
+function M.render(gui, status, hidden, emergency_balance)
     -- Also reset on idle/hidden frames: old text and images must disappear.
     GuiStartFrame(gui)
     if hidden then return end
     local w, h = GuiGetScreenDimensions(gui)
+    if emergency_balance == 1 or emergency_balance == 0 then
+        -- Keep the same position when the camera moves or hides the stock bars.
+        GuiZSet(gui, 10)
+        GuiImage(gui, 8, w - 70, 55, pip .. (emergency_balance == 1 and "full.png" or "empty.png"), 1, 1, 1)
+    end
     local box = M.layout(gui, status, w, h)
     if not box then return end
     local alpha = M.opacity() -- local runtime preference; never part of host rules/save state

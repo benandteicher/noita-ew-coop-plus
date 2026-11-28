@@ -399,7 +399,7 @@ function spectate.on_world_update()
         return
     end
 
-    if not hidden and not request and not ctx.coop_return_input_block then
+    if not hidden and not request and not ctx.coop_return_input_block and not ctx.coop_emergency_input_block then
         if
             InputIsKeyJustDown(tonumber(ModSettingGet("quant.ew.rebind_lspectate") or 54))
             or (not ModSettingGet("quant.ew.no_gamepad") and InputIsJoystickButtonJustDown(0, 13))

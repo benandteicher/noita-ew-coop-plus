@@ -128,6 +128,8 @@ namespace CoopPlusPlaytest {
     internal static class SessionController {
         internal static Action<string> Fault;
         [DllImport("kernel32.dll",SetLastError=true)]static extern bool GetProcessTimes(IntPtr process,out long created,out long exited,out long kernel,out long user);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+        static extern bool QueryFullProcessImageName(IntPtr process,int flags,StringBuilder path,ref int length);
         [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr window);
         [DllImport("kernel32.dll",SetLastError=true)]static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags,uint pid);
         [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct ProcessEntry {public uint size,usage,pid;public UIntPtr heap;public uint module,threads,parent;public int priority;public uint flags;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string name;}
@@ -146,11 +148,23 @@ namespace CoopPlusPlaytest {
             if(refreshParent!=null)refreshParent();var parents=readParents();int parent;
             if(!parents.TryGetValue(child.pid,out parent)||!proxies.Any(x=>x.pid==parent&&ParentLifetimeContains(x,child.createdFileTimeUtc)))throw new IOException("Cannot prove this private game belongs to the supervised proxy lifetime.");
         }
+        static string ImagePath(Process process) {
+            // Windows can identify an image before the game's module list is ready.
+            var path=new StringBuilder(1024);int length=path.Capacity;
+            if(!QueryFullProcessImageName(process.Handle,0,path,ref length)) {
+                int error=Marshal.GetLastWin32Error();
+                if(error!=122)throw new System.ComponentModel.Win32Exception(error);
+                path=new StringBuilder(32768);length=path.Capacity;
+                if(!QueryFullProcessImageName(process.Handle,0,path,ref length))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            }
+            return Playtest.Canon(path.ToString());
+        }
         static void Status(Action<string> status,string message){try{status(message);}catch{}}
         static bool PlausiblyPrivate(string root,SessionAudit audit) {
             bool unresolved=false;
             foreach(string name in new[]{"noita","noita_dev","noita_proxy"})foreach(var process in Process.GetProcessesByName(name))using(process) {
-                try{if(process.HasExited)continue;string exe=Playtest.Canon(process.MainModule.FileName);if(Playtest.Within(exe,root))unresolved=true;else audit.Write("foreign-conflict-not-owned",new{pid=process.Id,exe=exe});}
+                try{if(process.HasExited)continue;string exe=ImagePath(process);if(Playtest.Within(exe,root))unresolved=true;else audit.Write("foreign-conflict-not-owned",new{pid=process.Id,exe=exe});}
                 catch(InvalidOperationException){try{if(!process.HasExited)unresolved=true;}catch{unresolved=true;}}
                 catch(System.ComponentModel.Win32Exception){unresolved=true;}
                 catch(IOException){unresolved=true;}
@@ -164,7 +178,7 @@ namespace CoopPlusPlaytest {
             var result=new List<ProcessIdentity>();string expected=Playtest.Canon(Path.Combine(root,"game","noita.exe"));
             foreach(var p in Process.GetProcessesByName("noita"))using(p) {
                 try {
-                    if(p.HasExited)continue;string exe=Playtest.Canon(p.MainModule.FileName);
+                    if(p.HasExited)continue;string exe=ImagePath(p);
                     if(!String.Equals(exe,expected,StringComparison.OrdinalIgnoreCase))throw new IOException("A conflicting Noita session appeared; close it before opening another session.");
                     var identity=Identity(p,exe,"game");
                     if(!seen.ContainsKey(identity.pid)) {
@@ -173,7 +187,7 @@ namespace CoopPlusPlaytest {
                         seen[identity.pid]=identity;audit.Write("game-start",identity);
                     } else if(seen[identity.pid].createdFileTimeUtc!=identity.createdFileTimeUtc)throw new IOException("Private game PID was reused unexpectedly.");
                     result.Add(identity);
-                } catch(InvalidOperationException){if(!p.HasExited)throw;}catch(System.ComponentModel.Win32Exception e){throw new IOException("Cannot inspect a plausible Noita identity; ownership is not assumed absent: "+e.Message);}
+                } catch(InvalidOperationException){if(!p.HasExited)throw;}catch(System.ComponentModel.Win32Exception e){if(!p.HasExited)throw new IOException("Cannot inspect a plausible Noita identity; ownership is not assumed absent: "+e.Message);}
             }
             foreach(var old in seen.Values.ToArray())if(!result.Any(x=>x.pid==old.pid&&x.createdFileTimeUtc==old.createdFileTimeUtc)){int? code=null;Process held;if(handles.TryGetValue(old.pid,out held)){if(!held.HasExited)throw new IOException("A recorded private game is still alive; ownership is retained.");code=held.ExitCode;held.Dispose();handles.Remove(old.pid);}audit.Write("game-exit",new{identity=old,exitCode=code});audit.RetainGameLog(root);seen.Remove(old.pid);}
             return result;

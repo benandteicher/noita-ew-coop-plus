@@ -60,7 +60,7 @@ directories = "6.0.0"
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
-winapi = { version = "0.3.9", features = ["wincon", "libloaderapi", "winuser"] }
+winapi = { version = "0.3.9", features = ["wincon", "libloaderapi", "winuser", "processthreadsapi", "stringapiset", "winbase", "winnt"] }
 
 [dev-dependencies]
 serial_test = "3.2.0"

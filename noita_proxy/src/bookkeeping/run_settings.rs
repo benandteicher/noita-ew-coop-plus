@@ -55,6 +55,20 @@ impl SessionRules {
         if self.saved_session.is_some() && self.saved_session!=expected{return Err(io::Error::other("The stopped Noita world and proxy checkpoint differ. Keep both originals and retry on a copy of the matching host game and proxy backup."));}
         self.expected_session=expected;self.launch_prepared=true;self.game_received=false;Ok(())
     }
+    /// The verified old game stayed in the same private process after a
+    /// natural wipe. Use its last accepted world as the previous identity
+    /// without inspecting files the engine is still writing.
+    pub fn prepare_owned_wipe(&mut self, previous_world: String) -> io::Result<()> {
+        if self.intent != RunIntent::New || self.failure.is_some() || self.launch_prepared
+            || self.locked || self.game_received || self.saved_session.is_some() || previous_world.is_empty()
+        {
+            return Err(io::Error::other("The restarted game has no fresh world authorization."));
+        }
+        self.expected_session = Some(previous_world);
+        self.launch_prepared = true;
+        self.locked = true;
+        Ok(())
+    }
     /// The launcher prepares one stopped snapshot. A socket consumes it once.
     /// In particular an exit before any receipt cannot reuse that snapshot.
     pub fn begin_connection(&mut self)->io::Result<u64> {

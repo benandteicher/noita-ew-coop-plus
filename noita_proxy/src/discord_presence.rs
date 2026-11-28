@@ -96,7 +96,7 @@ impl ObservationCache {
     }
 }
 
-/// A snapshot can only originate from NoitaLauncher's retained, still-running Child.
+/// A snapshot originates from NoitaLauncher's retained process handle.
 /// A PID by itself is never used to discover, adopt or rediscover a process.
 #[derive(Clone)]
 pub(crate) struct OwnedGame {
@@ -125,7 +125,7 @@ impl Eq for OwnedGame {}
 
 #[cfg(windows)]
 mod process_handle {
-    use std::{ffi::c_void, os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle}, process::Child};
+    use std::{ffi::c_void, os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle}};
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> *mut c_void;
@@ -134,11 +134,10 @@ mod process_handle {
         fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
     }
 
-    pub(super) fn duplicate(child: &Child) -> std::io::Result<OwnedHandle> {
-        let borrowed = child.as_handle();
+    pub(super) fn duplicate(borrowed: BorrowedHandle<'_>) -> std::io::Result<OwnedHandle> {
         let mut duplicate = std::ptr::null_mut();
         // Only SYNCHRONIZE, never TERMINATE/VM/QUERY rights. The source is the
-        // exact retained Child handle, not OpenProcess or a discovered PID.
+        // exact handle returned at launch.
         let success = unsafe {
             let current = GetCurrentProcess();
             DuplicateHandle(current, borrowed.as_raw_handle(), current, &mut duplicate, 0x0010_0000, 0, 0)
@@ -159,13 +158,28 @@ impl OwnedGame {
     pub(crate) fn from_child(child: &std::process::Child) -> io::Result<Self> {
         #[cfg(windows)]
         {
-            let handle = process_handle::duplicate(child)?;
-            Ok(Self { pid:child.id(), born:Instant::now(),
-                unix_start:std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|at|at.as_secs().min(i64::MAX as u64) as i64).unwrap_or(0),
-                witness:Arc::new(ProcessWitness::Handle(handle)) })
+            use std::os::windows::io::AsHandle;
+            Self::from_process_handle(child.as_handle(), child.id())
         }
         #[cfg(not(windows))]
         { let _ = child; Err(io::Error::new(io::ErrorKind::Unsupported,"Owned game liveness requires Windows")) }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn from_process_handle(
+        process: std::os::windows::io::BorrowedHandle<'_>,
+        pid: u32,
+    ) -> io::Result<Self> {
+        let handle = process_handle::duplicate(process)?;
+        Ok(Self {
+            pid,
+            born: Instant::now(),
+            unix_start: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|at| at.as_secs().min(i64::MAX as u64) as i64)
+                .unwrap_or(0),
+            witness: Arc::new(ProcessWitness::Handle(handle)),
+        })
     }
 
     pub(crate) fn is_alive(&self) -> bool {

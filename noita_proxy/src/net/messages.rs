@@ -41,6 +41,9 @@ pub(crate) enum NetMsg {
     /// Authoritative host rules/launch permission; unlike StartGame this does
     /// not reset terrain, entities, flags, income or revival state.
     SessionRules(crate::bookkeeping::run_settings::RuleAdvertisement),
+    /// A natural game-over in the host's already-agreed run. The old guest
+    /// game may still be on its score screen when later rules are advertised.
+    RunWiped { run_id: u64, rules_id: u64 },
 }
 
 impl From<MessageRequest<WorldNetMessage>> for MessageRequest<NetMsg> {

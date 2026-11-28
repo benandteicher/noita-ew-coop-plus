@@ -19,6 +19,14 @@ function session.ready()
     return not session.enabled() or session.accepted
 end
 
+-- Optional run features use the actual accepted receipt, including its kind.
+-- A legacy or merely connected world cannot create a new entitlement.
+function session.verified_identity()
+    if session.accepted and not session.failed then
+        return session.identity
+    end
+end
+
 local function fail(message)
     if session.failed then return end
     session.failed = true
@@ -85,6 +93,9 @@ function session.boundary(boundary)
         return false -- Avoid refusing a Continue before the character/globals load.
     end
     session.sent = true
+    if kind == "new" or kind == "continue" then
+        session.identity = { run = receipt_run, rules = receipt_rules, kind = kind }
+    end
     local mode = actual_mode()
     local message = table.concat({ "1", hex(actual), kind, receipt_run, receipt_rules,
         mode, opt.no_notplayer and "1" or "0", boundary }, " ")

@@ -7,9 +7,11 @@ local hud = dofile_once("mods/quant.ew/files/system/coop_revival/hud.lua")
 local visuals = dofile_once("mods/quant.ew/files/system/coop_revival/visuals.lua")
 local mountains = dofile_once("mods/quant.ew/files/system/coop_revival/mountains.lua")
 local return_ui = dofile_once("mods/quant.ew/files/system/coop_revival/return_ui.lua")
+local emergency = dofile_once("mods/quant.ew/files/system/coop_revival/emergency_lives.lua")
 local rpc = net.new_rpc_namespace()
 local module, state = {}, nil
 local channel, arrival, grant
+local emergency_request
 local host_arrivals = {}
 local portal_notices, portal_sequence = {}, 0
 local offers, host_ng = {}, nil
@@ -40,6 +42,16 @@ local function enabled()
     return state ~= nil and state.rules.enabled
 end
 
+local function verified_identity()
+    return ctx.cap.run_session and ctx.cap.run_session.verified_identity()
+end
+
+local function emergency_world()
+    local identity = verified_identity()
+    local world = enabled() and state.rules.emergency_lives and state.emergency_world
+    if world and identity and world.run == identity.run and world.rules == identity.rules then return world end
+end
+
 local function living(peer)
     local p = ctx.players[peer]
     return p and not p.dc and p.entity and EntityGetIsAlive(p.entity)
@@ -67,7 +79,7 @@ local function publish()
     rpc.snapshot(state)
 end
 
--- Existing rules stay locked. Only the three new runtime options can change.
+-- Startup rules stay locked. A Continue without its old ledger gets no charge.
 local function initialize_host()
     if not ctx.is_host or state then return end
     state = read("ew_coop_run_v1")
@@ -77,6 +89,11 @@ local function initialize_host()
             and not ctx.proxy_opt.pvp and not ctx.proxy_opt.perma_death
         r.mismatch, r.enabled = r.enabled and not compatible, r.enabled and compatible
         state = rules.new(r)
+        local identity = verified_identity()
+        if r.enabled and r.emergency_lives and identity and identity.kind == "new" then
+            state.emergency_world = { run = identity.run, rules = identity.rules }
+            rules.admit_emergency(state, ctx.my_id, identity)
+        end
         save()
     end
     rules.migrate(state)
@@ -117,25 +134,34 @@ local function finish(peer, death, id, success)
     end
 end
 
+local function receipt_matches(transaction, return_run, emergency_run)
+    return transaction and transaction.return_run == (return_run or nil)
+        and transaction.emergency_run == (emergency_run or nil)
+end
+
 rpc.opts_reliable()
 rpc.opts_everywhere()
-function rpc.receipt(death, id, success, run)
+function rpc.receipt(death, id, success, return_run, emergency_run)
     if ctx.is_host and enabled() then
         local p=state.players[ctx.rpc_peer_id]
-        if run and(run~=state.return_run or not p or not p.pending or p.pending.reason~="return")then return end
-        if p and p.pending and p.pending.reason=="return"and p.pending.return_run~=run then return end
-        finish(ctx.rpc_peer_id, death, id, success)
+        if p and receipt_matches(p.pending, return_run, emergency_run) then
+            finish(ctx.rpc_peer_id, death, id, success)
+        end
     end
 end
 
 rpc.opts_reliable()
 rpc.opts_everywhere()
-function rpc.presence(death, receipt, location)
+function rpc.presence(death, receipt, location, identity)
     if not ctx.is_host or not enabled() then return end
     local peer = ctx.rpc_peer_id
+    local player = ctx.players[peer]
+    if not player or player.dc then return end
     local p = rules.player(state, peer)
-    if receipt and p.pending and(not receipt.return_run or p.pending.reason=="return")
-        and(p.pending.reason~="return"or receipt.return_run==p.pending.return_run)then finish(peer, receipt.death, receipt.id, true) end
+    if emergency_world() and rules.admit_emergency(state, peer, identity) then publish() end
+    if receipt and receipt_matches(p.pending, receipt.return_run, receipt.emergency_run) then
+        finish(peer, receipt.death, receipt.id, true)
+    end
     -- Death counters belong to the player and survive Continue/reconnect.
     if death and death > p.resolved and death >= p.death then
         if p.death ~= death then
@@ -163,17 +189,27 @@ local function send_presence()
     end
     -- Dense RPC arguments: a nil receipt must not truncate a later location
     -- when the network adapter unpacks its serialized Lua argument table.
-    rpc.presence(death or false, read("ew_coop_receipt")or false,(death and read("ew_coop_death_location"))or false)
+    rpc.presence(death or false, read("ew_coop_receipt") or false, (death and read("ew_coop_death_location")) or false,
+        verified_identity() or false)
 end
 
-rpc.opts_reliable()
-function rpc.restore(peer, transaction)
-    if ctx.rpc_peer_id ~= ctx.host_id or peer ~= ctx.my_id or not enabled() then return end
+local function accept_grant(transaction)
     if transaction.reason=="return"and transaction.return_run~=state.return_run then return end
+    if transaction.reason == "emergency" then
+        local world = emergency_world()
+        if not world or transaction.emergency_run ~= world.run then return end
+    end
     local receipt = read("ew_coop_receipt")
     if receipt and receipt.death >= transaction.death then
         -- A success whose acknowledgement was lost is replayed, never restored twice.
-        rpc.receipt(receipt.death, receipt.id, true, receipt.return_run)
+        rpc.receipt(receipt.death, receipt.id, true, receipt.return_run or false, receipt.emergency_run)
+        return
+    end
+    if transaction.reason == "emergency" and (not emergency_request
+        or emergency_request.id ~= transaction.request or emergency_request.death ~= transaction.death) then
+        -- A reopened game can reconcile its saved success above. It never
+        -- executes a request started before it closed or after local cancel.
+        rpc.receipt(transaction.death, transaction.id, false, false, transaction.emergency_run)
         return
     end
     if transaction.reason=="return" then
@@ -183,11 +219,17 @@ function rpc.restore(peer, transaction)
     if not grant then grant = transaction end
 end
 
+rpc.opts_reliable()
+function rpc.restore(peer, transaction)
+    if ctx.rpc_peer_id ~= ctx.host_id or peer ~= ctx.my_id or not enabled() then return end
+    accept_grant(transaction)
+end
+
 local function issue(peer, death, reason, x, y, carrier, offer)
     local t = rules.reserve(state, peer, death, reason, x, y, carrier, offer)
     if t then
         save() -- Persist reservation before telling the owner to restore.
-        if peer == ctx.my_id then grant = t else rpc.restore(peer, t) end
+        if peer == ctx.my_id then accept_grant(t) else rpc.restore(peer, t) end
     end
     return t
 end
@@ -310,6 +352,113 @@ local function update_returns()
             end
         end
     end
+end
+
+local function emergency_target(location, peer)
+    if not location or location.ng ~= mountains.ng() or not mountains.finite(location.x)
+        or not mountains.finite(location.y) or not living(peer) then return end
+    local x, y = EntityGetTransform(ctx.players[peer].entity)
+    if mountains.finite(x) and mountains.finite(y) and emergency.same_world(location.x, x) then return x, y end
+end
+
+rpc.opts_reliable()
+rpc.opts_everywhere()
+function rpc.emergency_refused(peer, run, id, message)
+    local pending = emergency_request
+    if ctx.rpc_peer_id == ctx.host_id and peer == ctx.my_id and pending
+        and pending.run == run and pending.id == id then
+        emergency_request = nil
+        GamePrint(message)
+    end
+end
+
+rpc.opts_reliable()
+rpc.opts_everywhere()
+function rpc.emergency_start(death, target, price, run, id)
+    local world = ctx.is_host and emergency_world()
+    if not world or run ~= world.run or ctx.run_ended then return end
+    local peer = ctx.rpc_peer_id
+    local p = state.players[peer]
+    if not p or not ctx.players[peer] or ctx.players[peer].dc or price ~= 1
+        or type(id) ~= "number" or id ~= math.floor(id) or id <= (p.emergency_latest or 0)
+        or id >= 2147483648 then return end
+    p.emergency_latest = id
+    save()
+    if p.emergency_lives ~= 1 or p.death ~= death or death <= p.resolved or p.pending or p.auto or living(peer) then
+        rpc.emergency_refused(peer, run, id, "Emergency Life unavailable. No charge used.")
+        return
+    end
+    local location = p.location
+    local x, y
+    if target ~= peer and location and location.death == death then x, y = emergency_target(location, target) end
+    local sx, sy
+    if x then sx, sy = placement.find(x, y, nil, true) end
+    if not sx or not emergency.same_world(x, sx) then
+        rpc.emergency_refused(peer, run, id, "No safe loaded spot near that teammate. No charge used.")
+        return
+    end
+    if issue(peer, death, "emergency", sx, sy, target, { request = id }) then publish() end
+end
+
+rpc.opts_reliable()
+rpc.opts_everywhere()
+function rpc.emergency_cancel(death, run, id)
+    if not ctx.is_host or not enabled() then return end
+    local peer = ctx.rpc_peer_id
+    local p = state.players[peer]
+    local t = p and p.pending
+    if t and t.reason == "emergency" and t.emergency_run == run and t.request == id then
+        finish(peer, death, t.id, false)
+    end
+end
+
+local function submit_emergency(death, target, price)
+    local world = emergency_world()
+    if not world or emergency_request then return end
+    local p = state.players[ctx.my_id]
+    if not p or p.emergency_lives ~= 1 then return end
+    local serial = tonumber(GlobalsGetValue("ew_coop_emergency_sequence", "0")) or 0
+    serial = math.max(serial, p.emergency_latest or 0) + 1
+    GlobalsSetValue("ew_coop_emergency_sequence", tostring(serial))
+    emergency_request = { death = death, id = serial, run = world.run,
+        name = ctx.players[target] and ctx.players[target].name or "Teammate",
+        until_frame = GameGetFrameNum() + 360 }
+    send_presence()
+    rpc.emergency_start(death, target, price, world.run, serial)
+end
+
+local function cancel_emergency(message)
+    local pending = emergency_request
+    if not pending then return end
+    emergency_request = nil
+    if grant and grant.reason == "emergency" then clear_grant() end
+    rpc.emergency_cancel(pending.death, pending.run, pending.id)
+    if message then GamePrint(message) end
+end
+
+local function emergency_view()
+    if not emergency_world() or not GameHasFlagRun("ew_flag_notplayer_active") then return end
+    local local_player = state.players[ctx.my_id]
+    if not local_player or local_player.emergency_lives ~= 1 then return end
+    local death = tonumber(GlobalsGetValue("ew_coop_death", "0"))
+    if emergency_request then return { death = death, pending = true, name = emergency_request.name } end
+    if local_player.pending then return end
+    local location = read("ew_coop_death_location")
+    local targets, nearest, best = {}, nil, math.huge
+    if location and location.death == death then
+        for peer, player in pairs(ctx.players) do
+            local x, y
+            if peer ~= ctx.my_id then x, y = emergency_target(location, peer) end
+            if x then
+                local distance = (x - location.x)^2 + (y - location.y)^2
+                targets[peer] = player.name or "Teammate"
+                if distance < best or (distance == best and peer < nearest) then
+                    nearest, best = peer, distance
+                end
+            end
+        end
+    end
+    return { death = death, nearest = nearest, targets = targets }
 end
 
 local function held_by(carrier, target)
@@ -471,7 +620,10 @@ ctx.cap.coop_revival = {
     enabled = enabled,
     legacy = function() return state ~= nil and not state.rules.enabled end,
     before_snapshot = return_ui.before_snapshot,
-    release_input_guard = return_ui.before_snapshot,
+    release_input_guard = function(entity)
+        emergency.clear()
+        return_ui.before_snapshot(entity)
+    end,
     died = function(entity)
         return_ui.before_snapshot(entity)
         if not enabled() then return end
@@ -569,7 +721,7 @@ function module.on_world_update_host()
                 if p.pending then
                     if p.pending.reason=="return"and p.pending.cancel then
                         rpc.cancel_return(peer,state.return_run,p.pending.id,p.pending.death,p.pending.cancel)
-                    elseif peer == ctx.my_id then grant = p.pending else rpc.restore(peer, p.pending) end
+                    elseif peer == ctx.my_id then accept_grant(p.pending) else rpc.restore(peer, p.pending) end
                 elseif p.auto and p.auto.death == p.death then
                     local a = p.auto
                     issue(peer, p.death, a.reason, a.x, a.y)
@@ -581,7 +733,14 @@ end
 
 function module.on_world_update()
     if enabled() and GameGetFrameNum() % 30 == 0 then send_presence() end
-    return_ui.input(focus())
+    local focused = focus()
+    if emergency_world() then emergency.capture(focused) end
+    return_ui.input(focused)
+end
+
+function module.on_inventory_hover_suspend()
+    emergency.clear()
+    hud.render(gui, nil, true)
 end
 
 local function update_channel()
@@ -637,7 +796,7 @@ local function notice()
         return nil
     end
     if GameHasFlagRun("ew_flag_notplayer_active") then
-        if grant and grant.reason=="return"then return nil end
+        if grant and (grant.reason == "return" or grant.reason == "emergency") then return nil end
         if grant then
             return { title = placement_blocked and "No clear place to revive" or "Awaiting revival",
                 body = placement_blocked and "Waiting for safe ground nearby. No revive used yet." or "Finding a safe place nearby.",
@@ -657,12 +816,40 @@ local function render_status()
     if key ~= notice_key then notice_key, notice_until = key, GameGetFrameNum() + 180 end
     if status and GameGetFrameNum() > notice_until then status = nil end
     if status and ModSettingGet("quant.ew.coop_timing_bar") == false then status.progress = nil end
-    hud.render(gui, status, hidden)
+    local personal = emergency_world() and state.players[ctx.my_id]
+    hud.render(gui, status, hidden, personal and personal.emergency_lives)
+end
+
+local function restore_grant(t, x, y)
+    if not ctx.cap.health.coop_restore(x, y, t.percent) then return end
+    if t.reason == "return" then return_ui.suppress_restored(ctx.my_player.entity) end
+    if t.reason == "emergency" then emergency_request = nil end
+    write("ew_coop_receipt", { death = t.death, id = t.id, return_run = t.return_run, emergency_run = t.emergency_run })
+    clear_grant()
+    rpc.receipt(t.death, t.id, true, t.return_run or false, t.emergency_run)
+    send_presence()
+end
+
+local function process_emergency(t)
+    local location = read("ew_coop_death_location")
+    local x, y = emergency_target(location, t.carrier)
+    if not emergency_request or not emergency_world() or not x or location.death ~= t.death
+        or not GameHasFlagRun("ew_flag_notplayer_active")
+        or math.abs(x - t.x) > 96 or math.abs(y - t.y) > 96 or not emergency.same_world(x, t.x) then
+        cancel_emergency("Emergency Life canceled. No charge used.")
+        return
+    end
+    if ctx.is_paused or ctx.is_inventory_open or ctx.is_texting or ctx.is_wand_pickup or GameIsInventoryOpen() then return end
+    spectate.request_camera_position(x, y)
+    if GameGetFrameNum() % 6 == 0 and placement.clear_at(x, y, t.x, t.y, read("ew_coop_body_box")) then
+        restore_grant(t, t.x, t.y)
+    end
 end
 
 local function process_grant()
     if not grant then return end
     local t = grant
+    if t.reason == "emergency" then process_emergency(t); return end
     if t.reason=="return"then
         if t.cancel or not return_valid(ctx.my_id,t)then cancel_owned_return(t,t.cancel or return_failure(ctx.my_id,t));return end
         if ctx.is_paused or ctx.is_inventory_open or ctx.is_texting or ctx.is_wand_pickup or GameIsInventoryOpen()then return end
@@ -694,13 +881,7 @@ local function process_grant()
     if GameGetFrameNum() % 6 ~= 0 then return end
     local sx, sy = placement.find(x, y, read("ew_coop_body_box"), t.reason == "statue")
     if sx then
-        if ctx.cap.health.coop_restore(sx, sy, t.percent) then
-            if t.reason=="return"then return_ui.suppress_restored(ctx.my_player.entity)end
-            write("ew_coop_receipt", { death = t.death, id = t.id, return_run = t.return_run })
-            clear_grant()
-            rpc.receipt(t.death, t.id, true, t.return_run)
-            send_presence()
-        end
+        restore_grant(t, sx, sy)
     else
         if t.reason == "manual" and not placement_blocked then
             GamePrint("/revive: no loaded clear space yet; recovery remains pending.")
@@ -716,11 +897,16 @@ end
 -- Destination streaming borrows the existing spectator component for one
 -- engine frame at a time; it never enters global free-camera mode.
 function module.on_world_update_post()
-    if ctx.run_ended then clear_grant(); return_ui.clear(); visuals.clear(); hud.render(gui, nil, true); return end
+    if ctx.run_ended then clear_grant(); emergency.clear(); return_ui.clear(); visuals.clear(); hud.render(gui, nil, true); return end
     -- Sample after engine item/control changes and EW's chat/menu handlers.
     update_channel()
-    if not enabled() then clear_grant(); return_ui.clear(); visuals.clear(); render_status(); return end
-    return_ui.confirm(focus(),function(death,id,run)rpc.mountain_return(death,id,run)end)
+    if not enabled() then clear_grant(); emergency.clear(); return_ui.clear(); visuals.clear(); render_status(); return end
+    local focused = focus()
+    if emergency_request and GameGetFrameNum() > emergency_request.until_frame then
+        cancel_emergency("No safe loaded spot near that teammate. No charge used.")
+    end
+    emergency.update(emergency_view(), focused, submit_emergency, cancel_emergency)
+    return_ui.confirm(focused,function(death,id,run)rpc.mountain_return(death,id,run)end)
     if arrival then
         local x, y = EntityGetTransform(ctx.my_player.entity)
         if not living(ctx.my_id) then
@@ -740,6 +926,7 @@ function module.on_world_update_post()
     if not ok then
         local t = grant
         if t and t.reason=="return"then cancel_owned_return(t,unavailable)
+        elseif t and t.reason == "emergency" then cancel_emergency("Emergency Life canceled. No charge used.")
         else clear_grant();if t then rpc.receipt(t.death, t.id, false)end end
         render_status()
         error(err)

@@ -20,12 +20,16 @@ function GameGetRealWorldTimeSinceStarted() return realtime end
 function GameIsInventoryOpen() return menu end
 function GuiCreate() return 1 end
 function GuiStartFrame() calls.ui = ''; calls.images = {} end
+GUI_OPTION = { NoPositionTween = 6, DrawNoHoverAnimation = 21 }
+function GuiOptionsAdd() end
 function GuiText(_, x, y, t) calls.ui = calls.ui .. t .. '\n' end
 function GuiGetScreenDimensions() return screen_w or 427, screen_h or 240 end
 function GuiGetTextDimensions(_, text) return #text * 5, font_height or 8 end
 function GuiColorSetForNextWidget() end
 function GuiZSet() end
 function GuiImage(_, id, x, y, path, alpha, sx, sy)
+    sx = sx or 1
+    sy = sy and sy ~= 0 and sy or sx
     calls.images[#calls.images+1] = {id=id,x=x,y=y,width=sx*2,height=sy*2,alpha=alpha,path=path}
 end
 function GuiImageNinePiece(_,id,x,y,w,h,alpha)
@@ -39,9 +43,12 @@ function GameSetCameraFree(v) calls.camera_free = v end
 function GameSetCameraPos(x, y) calls.camera = { x, y } end
 function GameGetCameraPos() return unpack(calls.camera) end
 function MagicNumbersGetValue(key) return key == 'VIRTUAL_RESOLUTION_X' and 427 or 0 end
-function GameGetIsGamepadConnected() return false end
-function InputIsKeyJustDown() return false end
-function InputIsJoystickButtonJustDown() return false end
+function GameGetIsGamepadConnected() return pad_connected == true end
+function InputIsKeyJustDown(key) return key == fixture_key end
+function InputIsJoystickButtonJustDown(_, key) return key == fixture_pad end
+function InputGetJoystickAnalogStick() return 0, 0 end
+function GuiButton(_, id) return id == fixture_click end
+function GuiImageButton(_, id) return id == fixture_click end
 function DEBUG_GetMouseWorld() return EntityGetTransform(ctx.my_player.entity) end
 function ModTextFileGetContent(path) return assert(virtual_files[path]) end
 function ModTextFileSetContent(path, text) virtual_files[path] = text end
@@ -49,6 +56,7 @@ function DoesWorldExistAt() return loaded end
 function RaytraceSurfaces() return false end
 function RaytraceSurfacesAndLiquiform(x1, y, x2) return blocked or (obstacle and obstacle(x1, y, x2)) end
 function BiomeMapGetName() return biome or "$biome_holymountain" end
+function BiomeMapGetSize() return 70 end
 function SessionNumbersGetValue() return tostring(ng or 0) end
 function EntityGetIsAlive(e) return entities[e] and entities[e].alive or false end
 function EntityGetTransform(e) return entities[e].x, entities[e].y end
