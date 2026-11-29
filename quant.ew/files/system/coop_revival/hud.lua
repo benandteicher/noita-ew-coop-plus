@@ -88,10 +88,10 @@ end
 
 local function render_gauge(gui, screen_w, screen_h, balance, capacity)
     if type(balance) ~= "number" or type(capacity) ~= "number"
-        or (capacity ~= 2 and capacity ~= 6) or balance % 1 ~= 0 or balance < 0 or balance > capacity then
+        or (capacity ~= 4 and capacity ~= 12) or balance % 1 ~= 0 or balance < 0 or balance > capacity then
         return
     end
-    local sections = capacity / 2
+    local sections = capacity / 4
     local stride = half_height * 2 + 1
     local height = stride * sections + 1
     local x, y = math.floor(screen_w) - 19, math.floor(screen_h) - 21 - height
@@ -106,9 +106,15 @@ local function render_gauge(gui, screen_w, screen_h, balance, capacity)
         local top = y + 1 + section * stride
         for half = 0, 1 do
             local index = section * 2 + half
-            local fill = index >= capacity - balance and "full.png" or "spent.png"
+            local fill = balance - (capacity - 2 * (index + 1))
+            local top_half = top + half * half_height
             GuiZSet(gui, 9)
-            GuiImage(gui, 20 + index, x + 1, top + half * half_height, gauge .. fill, 1, 1, 1)
+            if fill == 1 then
+                GuiImage(gui, 20 + index, x + 1, top_half, gauge .. "spent.png", 1, 1, .5)
+                GuiImage(gui, 60 + index, x + 1, top_half + half_height / 2, gauge .. "full.png", 1, 1, .5)
+            else
+                GuiImage(gui, 20 + index, x + 1, top_half, gauge .. (fill >= 2 and "full.png" or "spent.png"), 1, 1, 1)
+            end
         end
         GuiZSet(gui, 8)
         rectangle(gui, 50 + section * 2, x + 1, top + half_height, 2, 1, gauge_tick, 1)

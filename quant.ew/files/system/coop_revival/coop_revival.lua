@@ -71,6 +71,18 @@ local function save()
     if ctx.is_host and state then write("ew_coop_run_v1", state) end
 end
 
+local diagnostic_counts = {}
+local function emergency_event(event, peer, tier)
+    if not net.proxy_send then return end
+    local role = peer == ctx.host_id and "host" or "guest"
+    local key = event .. ":" .. role
+    local count = diagnostic_counts[key] or 0
+    if count >= 16 then return end
+    diagnostic_counts[key] = count + 1
+    local balance = state and rules.emergency_balance(state, peer)
+    net.proxy_send("coopplus_emergency_event", ("%s %s %d %d"):format(event, role, tier or 0, balance or -1))
+end
+
 rpc.opts_reliable()
 function rpc.snapshot(value)
     if ctx.rpc_peer_id ~= ctx.host_id then return end
@@ -89,7 +101,7 @@ end
 
 local function pickup_outbox(world)
     if heart_outbox == nil then
-        heart_outbox = read("ew_coop_emergency_pickups_v2")
+        heart_outbox = read("ew_coop_emergency_pickups_v3")
             or { run = world.run, rules = world.rules, items = {} }
     end
     if type(heart_outbox) == "table" and type(heart_outbox.items) == "table"
@@ -110,7 +122,10 @@ function rpc.emergency_pickups_resolved(player, run, rule_id, origins)
             outbox.items[origin], changed = nil, true
         end
     end
-    if changed then write("ew_coop_emergency_pickups_v2", outbox) end
+    if changed then
+        write("ew_coop_emergency_pickups_v3", outbox)
+        emergency_event("heart-ack", ctx.my_id)
+    end
 end
 
 rpc.opts_reliable()
@@ -118,8 +133,9 @@ rpc.opts_everywhere()
 function rpc.emergency_pickups(run, rule_id, receipts)
     local world = ctx.is_host and emergency_world()
     local player = ctx.rpc_peer_id
-    if not world or world.version ~= 2 or run ~= world.run or rule_id ~= world.rules or ctx.run_ended
+    if not world or run ~= world.run or rule_id ~= world.rules or ctx.run_ended
         or not ctx.players[player] or ctx.players[player].dc or type(receipts) ~= "table" or #receipts > 8 then return end
+    local dispositions = { credited = "heart-credit", duplicate = "heart-duplicate", capped = "heart-cap" }
     local accepted, changed = {}, false
     for _, receipt in ipairs(receipts) do
         if type(receipt) == "table" and hearts.valid(receipt[1], receipt[2]) then
@@ -127,6 +143,7 @@ function rpc.emergency_pickups(run, rule_id, receipts)
             if disposition then
                 accepted[#accepted + 1] = receipt[1]
                 changed = changed or disposition ~= "duplicate"
+                emergency_event(dispositions[disposition], player)
             end
         end
     end
@@ -136,19 +153,29 @@ end
 
 local function update_emergency_pickups()
     local world = emergency_world()
-    if not world or world.version ~= 2 or rules.emergency_balance(state, ctx.my_id) == nil then return end
-    local outbox = pickup_outbox(world)
-    if not outbox then return end
+    -- A fresh guest can pick up an item between world ACK and the host's
+    -- first ledger snapshot. Keep the verified local callback until the host
+    -- confirms opt-in and admission. Disabled worlds never send receipts.
+    local identity = world or (not ctx.is_host and state == nil and verified_identity())
+    if not identity or ctx.run_ended then heart_observations = {}; return end
+    local outbox = world and pickup_outbox(world)
     local now, changed = GameGetFrameNum(), false
     for item, proof in pairs(heart_observations) do
-        if proof.run ~= world.run or proof.rules ~= world.rules or now > proof.expires then
+        if proof.run ~= identity.run or proof.rules ~= identity.rules or now > proof.expires then
             heart_observations[item] = nil
-        elseif proof.consumed and not EntityGetIsAlive(item) then
-            outbox.items[proof.origin] = proof.kind
-            heart_observations[item], changed = nil, true
+        else
+            if proof.consumed and not proof.confirmed and not EntityGetIsAlive(item) then
+                proof.confirmed, proof.expires = true, now + 240
+            end
+            if outbox and proof.confirmed then
+                outbox.items[proof.origin] = proof.kind
+                heart_observations[item], changed = nil, true
+                emergency_event("heart-queued", ctx.my_id)
+            end
         end
     end
-    if changed then write("ew_coop_emergency_pickups_v2", outbox) end
+    if changed then write("ew_coop_emergency_pickups_v3", outbox) end
+    if not outbox or rules.emergency_balance(state, ctx.my_id) == nil then return end
     if (changed or now >= next_heart_report) and next(outbox.items) then
         local receipts = {}
         for origin, kind in pairs(outbox.items) do
@@ -172,7 +199,7 @@ local function initialize_host()
         state = rules.new(r)
         local identity = verified_identity()
         if r.enabled and r.emergency_lives and identity and identity.kind == "new" then
-            state.emergency_world = { run = identity.run, rules = identity.rules, version = 2 }
+            state.emergency_world = { run = identity.run, rules = identity.rules, version = rules.EMERGENCY_VERSION }
             state.emergency_claims = {}
             rules.admit_emergency(state, ctx.my_id, identity)
         end
@@ -181,8 +208,6 @@ local function initialize_host()
     rules.migrate(state)
     if state.rules.emergency_lives and state.emergency_world and not rules.emergency_capacity(state) then
         GamePrint("Emergency Lives data is unsupported. The saved balance was preserved.")
-    elseif state.emergency_world and state.emergency_world.version == 1 then
-        GamePrint("Emergency Lives continues this world's original one-charge rules.")
     end
     rules.runtime(state, get_setting)
     if not state.return_run then
@@ -211,6 +236,10 @@ local function finish(peer, death, id, success)
     local t = state.players[peer] and state.players[peer].pending
     if rules.finish(state, peer, death, id, success) then
         publish()
+        if t and t.reason == "emergency" then
+            quotes.finished(peer, death, t.request, success)
+            if success then emergency_event("complete", peer, t.emergency_tier) end
+        end
         if success and t and t.reason == "statue" then
             local x, y = t.x, t.y
             local carrier = t.carrier and ctx.players[t.carrier]
@@ -443,23 +472,29 @@ end
 
 local function emergency_target(location, peer)
     if not location or location.ng ~= mountains.ng() or not mountains.finite(location.x)
-        or not mountains.finite(location.y) or not living(peer) then return end
-    local x, y = EntityGetTransform(ctx.players[peer].entity)
-    if mountains.finite(x) and mountains.finite(y) and emergency.same_world(location.x, x) then return x, y end
+        or not mountains.finite(location.y) then return nil, nil, true end
+    local player = ctx.players[peer]
+    if player and (player.dc or (player.status and not player.status.is_alive)) then return nil, nil, true end
+    if not living(peer) then return end
+    local x, y = EntityGetTransform(player.entity)
+    if not mountains.finite(x) or not mountains.finite(y) then return end
+    if not emergency.same_world(location.x, x) then return nil, nil, true end
+    return x, y
 end
 
 local function emergency_candidate(peer, death, pinned)
     local p = state.players[peer]
     local player = ctx.players[peer]
-    if not player or player.dc or not p or not p.location or p.location.death ~= death
-        or p.death ~= death or death <= p.resolved or p.pending or p.auto or living(peer)
-        or rules.emergency_balance(state, peer) == nil then return end
+    if not player or not p then return end
+    if player.dc or death <= p.resolved or p.death > death or p.pending or p.auto or living(peer)
+        or rules.emergency_balance(state, peer) == nil then return nil, true end
+    if p.death ~= death or not p.location or p.location.death ~= death then return end
     local location = p.location
     if pinned then
         if pinned == peer then return end
-        local x, y = emergency_target(location, pinned)
+        local x, y, lost = emergency_target(location, pinned)
         if x then return { target = pinned, x = x, y = y } end
-        return
+        return nil, lost
     end
     local best, nearest = math.huge, nil
     for other in pairs(ctx.players) do
@@ -480,6 +515,7 @@ quotes = emergency_quotes.create({
     world = emergency_world,
     locate = emergency_candidate,
     same_world = emergency.same_world,
+    event = emergency_event,
     observer = function()
         if living(ctx.my_id) then
             local entity = ctx.my_player.entity
@@ -499,13 +535,22 @@ quotes = emergency_quotes.create({
         save()
         return true
     end,
-    reserve = function(peer, death, target, id, price, x, y)
-        local t = issue(peer, death, "emergency", x, y, target, { request = id, price = price })
+    landing = function(death, id, sample, target, x, y)
+        local pending = emergency_request
+        if pending and pending.id == id and pending.death == death and pending.quote.target == target
+            and (not pending.landing or pending.landing.id < sample) then
+            pending.landing = { id = sample, x = x, y = y, seen = GameGetFrameNum() }
+        end
+    end,
+    reserve = function(peer, death, target, id, tier, x, y, sample)
+        local t = issue(peer, death, "emergency", x, y, target,
+            { request = id, price = rules.emergency_price(tier), tier = tier, landing = sample })
         if t then publish(); return true end
     end,
     refused = function(id, message)
         if emergency_request and id == emergency_request.id then
             emergency_request = nil
+            spectate.clear_camera_position()
             GamePrint(message)
         end
     end,
@@ -536,7 +581,7 @@ local function submit_emergency(death, quote)
     GlobalsSetValue("ew_coop_emergency_sequence", tostring(serial))
     emergency_request = { death = death, id = serial, run = world.run, quote = quote,
         name = ctx.players[quote.target] and ctx.players[quote.target].name or "Teammate",
-        until_frame = GameGetFrameNum() + 150 }
+        until_frame = GameGetFrameNum() + emergency_quotes.settle_frames }
     send_presence()
     quotes.submit(death, quote.id, serial)
 end
@@ -546,6 +591,7 @@ local function cancel_emergency(message)
     if not pending then return end
     emergency_request = nil
     if grant and grant.reason == "emergency" then clear_grant() end
+    spectate.clear_camera_position()
     rpc.emergency_cancel(pending.death, pending.run, pending.id)
     quotes.cancel(pending.death, pending.quote.id)
     if message then GamePrint(message) end
@@ -805,13 +851,14 @@ end)
 util.add_cross_call("ew_emergency_biome_heart", hearts.stamp_biome)
 util.add_cross_call("ew_emergency_chest_heart", hearts.stamp_chest)
 util.add_cross_call("ew_emergency_heart_before", function(item, actor)
-    local world = emergency_world()
-    if not world or world.version ~= 2 or not living(ctx.my_id) or ctx.my_player.entity ~= actor
-        or rules.emergency_balance(state, ctx.my_id) == nil or ctx.run_ended then return false end
+    local world = emergency_world() or (not ctx.is_host and state == nil and verified_identity())
+    if not world or not living(ctx.my_id) or ctx.my_player.entity ~= actor or ctx.run_ended then return false end
     local origin, kind = hearts.identify(item)
+    if not origin then emergency_event("heart-not-eligible", ctx.my_id) end
     if origin and not heart_observations[item] then
         heart_observations[item] = { actor = actor, origin = origin, kind = kind,
             run = world.run, rules = world.rules, expires = GameGetFrameNum() + 3 }
+        emergency_event("heart-captured", ctx.my_id)
         return true
     end
     return false
@@ -829,6 +876,7 @@ end
 function module.on_world_update_host()
     initialize_host()
     if not enabled() or ctx.run_ended then return end
+    quotes.update()
     if rules.runtime(state, get_setting) then publish() end
     update_returns()
     for peer, a in pairs(host_arrivals) do
@@ -872,12 +920,12 @@ function module.on_world_update()
     local focused = focus()
     return_ui.input(focused)
     if emergency.can_interact(focused) then
-        emergency.update(emergency_view(), quotes.pin, submit_emergency, quotes.cancel, cancel_emergency)
-    else emergency.clear() end
+        emergency.update(emergency_view(), quotes.pin, submit_emergency, quotes.cancel, cancel_emergency, quotes.progress)
+    else emergency.suspend() end
 end
 
 function module.on_inventory_hover_suspend()
-    emergency.clear()
+    emergency.suspend()
     hud.render(gui, nil, true)
 end
 
@@ -962,7 +1010,7 @@ end
 local function restore_grant(t, x, y)
     if not ctx.cap.health.coop_restore(x, y, t.percent) then return end
     if t.reason == "return" then return_ui.suppress_restored(ctx.my_player.entity) end
-    if t.reason == "emergency" then emergency_request = nil end
+    if t.reason == "emergency" then emergency_request = nil; emergency.suspend() end
     write("ew_coop_receipt", { death = t.death, id = t.id, return_run = t.return_run, emergency_run = t.emergency_run })
     clear_grant()
     rpc.receipt(t.death, t.id, true, t.return_run or false, t.emergency_run)
@@ -970,23 +1018,51 @@ local function restore_grant(t, x, y)
 end
 
 local function process_emergency(t)
-    local location = read("ew_coop_death_location")
-    local x, y = emergency_target(location, t.carrier)
-    if not emergency_request or not emergency_world() or not x or location.death ~= t.death
-        or not GameHasFlagRun("ew_flag_notplayer_active")
-        or math.abs(x - t.x) > 96 or math.abs(y - t.y) > 96 or not emergency.same_world(x, t.x) then
+    local pending, world = emergency_request, emergency_world()
+    local death = tonumber(GlobalsGetValue("ew_coop_death", "0"))
+    if not pending or not world or world.run ~= pending.run or death ~= pending.death
+        or not GameHasFlagRun("ew_flag_notplayer_active") then
         cancel_emergency("Emergency Life canceled. No charge used.")
         return
     end
-    if ctx.is_paused or ctx.is_inventory_open or ctx.is_texting or ctx.is_wand_pickup or GameIsInventoryOpen() then return end
+    local location = read("ew_coop_death_location")
+    local x, y, lost = emergency_target(location, pending.quote.target)
+    if lost or location.death ~= pending.death then
+        cancel_emergency("Emergency Life canceled. No charge used.")
+        return
+    end
+    local sample = pending.landing
+    local now = GameGetFrameNum()
+    local fresh = sample and now - sample.seen < emergency_quotes.landing_frames
+    if t and (not fresh or not sample.checked or sample.id ~= t.emergency_landing
+        or t.carrier ~= pending.quote.target or t.x ~= sample.x or t.y ~= sample.y) then
+        -- Only decline this proposal. The same pinned request may accept a
+        -- newer sample in the remaining settle window.
+        clear_grant()
+        rpc.receipt(t.death, t.id, false, false, t.emergency_run)
+        return
+    end
+    if not x or ctx.is_paused or ctx.is_inventory_open or ctx.is_texting or ctx.is_wand_pickup
+        or GameIsInventoryOpen() then return end
     spectate.request_camera_position(x, y)
-    if GameGetFrameNum() % 6 == 0 and placement.clear_at(x, y, t.x, t.y, read("ew_coop_body_box")) then
-        restore_grant(t, t.x, t.y)
+    if fresh and (t or not sample.checked) and now % 6 == 0
+        and math.abs(x - sample.x) <= 96 and math.abs(y - sample.y) <= 96
+        and emergency.same_world(x, sample.x)
+        and placement.clear_at(x, y, sample.x, sample.y, read("ew_coop_body_box")) then
+        if t then
+            restore_grant(t, t.x, t.y)
+        else
+            sample.checked = true
+            quotes.checked(pending.death, pending.id, sample.id)
+        end
     end
 end
 
 local function process_grant()
-    if not grant then return end
+    if not grant then
+        if emergency_request then process_emergency() end
+        return
+    end
     local t = grant
     if t.reason == "emergency" then process_emergency(t); return end
     if t.reason=="return"then
@@ -1036,12 +1112,12 @@ end
 -- Destination streaming borrows the existing spectator component for one
 -- engine frame at a time; it never enters global free-camera mode.
 function module.on_world_update_post()
-    if ctx.run_ended then clear_grant(); emergency.clear(); return_ui.clear(); visuals.clear(); hud.render(gui, nil, true); return end
+    if ctx.run_ended then emergency_request = nil; clear_grant(); emergency.clear(); return_ui.clear(); visuals.clear(); hud.render(gui, nil, true); return end
     -- Sample after engine item/control changes and EW's chat/menu handlers.
     update_channel()
     if not enabled() then clear_grant(); emergency.clear(); return_ui.clear(); visuals.clear(); render_status(); return end
     local focused = focus()
-    if emergency_request and GameGetFrameNum() > emergency_request.until_frame then
+    if emergency_request and GameGetFrameNum() >= emergency_request.until_frame then
         cancel_emergency("No safe loaded spot near that teammate. No charge used.")
     end
     return_ui.confirm(focused,function(death,id,run)rpc.mountain_return(death,id,run)end)

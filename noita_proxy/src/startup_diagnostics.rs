@@ -127,6 +127,22 @@ pub fn event(name: &str, message: &str) {
         let _ = file.flush();
     }
 }
+/// Accept only the local game's fixed transition vocabulary and bounded numbers.
+/// Never carry an entity, profile, or peer identifier into the diagnostic line.
+pub fn emergency_event(captured_by_host: bool, mut words: std::str::SplitAsciiWhitespace<'_>) {
+    let (Some(transition), Some(role @ ("host" | "guest")), Some(tier), Some(balance), None) =
+        (words.next(), words.next(), words.next(), words.next(), words.next()) else { return; };
+    if !matches!(transition, "heart-captured" | "heart-queued" | "heart-credit" | "heart-duplicate"
+        | "heart-cap" | "heart-not-eligible" | "heart-ack" | "pin" | "wait" | "complete" | "cancel") {
+        return;
+    }
+    let (Ok(tier), Ok(balance)) = (tier.parse::<u8>(), balance.parse::<i8>()) else { return; };
+    if !matches!(tier, 0 | 2..=4) || !(-1..=12).contains(&balance) || (!captured_by_host && role != "guest") {
+        return;
+    }
+    event("emergency-lives", &format!("transition={transition} role={role} tier={tier} quarter_units={balance}"));
+}
+
 pub fn failure(stage: &str, message: &str) {
     event(stage, message);
     let Some(Some(lock)) = LOG.get() else { return; };

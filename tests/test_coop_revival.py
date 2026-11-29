@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class Peers:
-    def __init__(self, configure=""):
+    def __init__(self, configure="", before_first_snapshot=None):
         self.q, self.peers = deque(), {}
         self.quotes = {}
         for name in ["A", "B"]:
@@ -29,6 +29,8 @@ class Peers:
             lua.execute("load_modules()")
             self.peers[name] = lua
         self.a, self.b = self.peers.values()
+        if before_first_snapshot is not None:
+            before_first_snapshot(self)
         self.a.execute("coop.on_should_send_updates()")
         self.flush()
         self.b.execute("ctx.cap.coop_revival.dead_ready()")
@@ -82,7 +84,7 @@ class EmergencyLivesTests(unittest.TestCase):
         self.assertEqual(quote["price"], price)
         pattern = p.b.eval("""dofile_once(
             'mods/quant.ew/files/system/coop_revival/emergency_patterns.lua').get""")
-        return tuple((keys or self.arrows)[i - 1] for i in pattern(price, quote["code"]).values())
+        return tuple((keys or self.arrows)[i - 1] for i in pattern(quote["tier"], quote["code"]).values())
 
     def press(self, p, value, input_name="fixture_key"):
         setattr(p.b.globals(), input_name, value)
@@ -105,10 +107,17 @@ class EmergencyLivesTests(unittest.TestCase):
         for key in self.code(p, price, keys):
             self.press(p, key)
 
+    def wait_for_grant(self, p):
+        for _ in range(7):
+            if p.state(".players.B.pending") is not None:
+                return
+            p.tick(1)
+        self.fail("The checked landing did not receive a host grant")
+
     def test_fresh_verified_players_and_disabled_or_unverified_worlds(self):
         p = Peers(self.configure)
-        self.assertEqual(p.state(".players.A.emergency_lives"), 2)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         for condition in ("settings.emergency_lives=false", "fixture_identity.kind='continue'",
                           "fixture_identity=false", "ctx.proxy_opt.no_notplayer=false"):
             with self.subTest(condition=condition):
@@ -139,7 +148,7 @@ class EmergencyLivesTests(unittest.TestCase):
         p.b.execute("ctx.is_paused=false")
         self.request(p)
         p.tick(12)
-        self.assertTrue(all(x[0] == "gauge-spent.png" for x in meter(p.b)[1:]))
+        self.assertEqual([x[0] for x in meter(p.b)[1:]], ["gauge-spent.png"] * 5 + ["gauge-full.png"])
         self.assertTrue(all(x[0] == "gauge-full.png" for x in meter(p.a)[-2:]))
         p.b.execute("fixture_identity=false")
         p.tick(1)
@@ -149,19 +158,22 @@ class EmergencyLivesTests(unittest.TestCase):
         self.assertEqual(meter(disabled.a), [])
         self.assertEqual(meter(disabled.b), [])
 
-    def test_gauge_one_frame_three_sections_and_every_half_fill(self):
+    def test_gauge_one_frame_three_sections_and_every_quarter_fill(self):
         p = Peers(self.configure)
-        for units in range(7):
+        for units in range(13):
             p.a.execute(f"""
                 local hud=dofile_once('mods/quant.ew/files/system/coop_revival/hud.lua')
-                hud.render(1, nil, false, {units}, 6)
+                hud.render(1, nil, false, {units}, 12)
             """)
             drawn = list(p.a.globals().calls.images.values())
             images = [im for im in drawn if "/emergency/gauge-" in im.path]
             self.assertEqual((images[0].x, images[0].y, images[0].height / 2), (408, 179, 40))
-            self.assertEqual([im.y for im in images[1:]], [180, 186, 193, 199, 206, 212])
-            self.assertEqual([im.path.rsplit("-", 1)[-1] for im in images[1:]],
-                             ["spent.png"] * (6 - units) + ["full.png"] * units)
+            halves = [im for im in images if 20 <= im.id <= 25]
+            self.assertEqual([im.y for im in halves], [180, 186, 193, 199, 206, 212])
+            self.assertEqual(sum(im.height for im in images if im.path.endswith("gauge-full.png")), units)
+            self.assertEqual(len(images), 7 + units % 2)
+            if units % 2:
+                self.assertEqual(next(im.y for im in images if im.id >= 60), halves[5 - units // 2].y + 3)
             self.assertEqual([im.y for im in drawn if 40 <= im.id <= 43], [179, 192, 205, 218])
             self.assertEqual([(im.x, im.y, im.width) for im in drawn if 50 <= im.id <= 55],
                              [(x, y, 2) for y in (186, 199, 212) for x in (409, 414)])
@@ -189,7 +201,7 @@ class EmergencyLivesTests(unittest.TestCase):
         self.assertEqual(self.code(p), code)
         self.press(p, 64)
         self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertIsNone(p.b.eval("calls.deserialize"))
 
     def test_wrong_first_preserves_overlapping_spectator_action(self):
@@ -224,12 +236,12 @@ class EmergencyLivesTests(unittest.TestCase):
                 self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
                 p.b.execute(reopen + f";fixture_held={{[{first}]=true}}")
                 p.tick(32)
-                self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
-                self.assertEqual(self.sounds(p.b), 1)
+                self.assertTrue(p.b.eval("ctx.coop_emergency_input_block"))
+                self.assertEqual(self.sounds(p.b), 1)  # No direction consumed on reopening.
                 p.b.execute("fixture_held=nil")
                 p.tick(1)
                 self.assertIsNone(p.state(".players.B.pending"))
-                self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+                self.assertEqual(p.state(".players.B.emergency_lives"), 4)
 
     def test_direct_keyboard_mouse_and_simulated_pad(self):
         for mode in ("arrows", "letters", "mouse", "pad"):
@@ -248,17 +260,18 @@ class EmergencyLivesTests(unittest.TestCase):
                         self.press(p, key)
                 p.tick(12)
                 self.assertEqual(self.sounds(p.b), len(code))
-                self.assertEqual(p.state(".players.B.emergency_lives"), 0)
+                self.assertEqual(p.state(".players.B.emergency_lives"), 2)
                 self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
 
     def test_restores_inventory_hp_and_spends_only_once(self):
         p = Peers(self.configure + "settings.mountain_percent=40")
         self.request(p)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
+        self.wait_for_grant(p)
         self.assertEqual(p.state(".players.B.pending.reason"), "emergency")
         p.tick(12)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 0)
-        self.assertEqual(p.state(".players.A.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 4)
         self.assertEqual(p.state(".players.B.run"), 0)
         self.assertEqual(p.b.eval("calls.deserialize"), 1)
         self.assertFalse(p.b.eval("entities[200].alive"))
@@ -278,7 +291,7 @@ class EmergencyLivesTests(unittest.TestCase):
         """)
         p.flush()
         self.assertIsNone(p.state(".players.B.pending"))
-        self.assertEqual(p.state(".players.B.emergency_lives"), 0)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
         self.assertEqual(p.b.eval("calls.deserialize"), 1)
 
     def test_host_blocks_unloaded_parallel_and_pending_target_loss(self):
@@ -286,7 +299,7 @@ class EmergencyLivesTests(unittest.TestCase):
         p.a.execute("loaded=false")
         self.assertFalse(self.offer(p))
         self.assertIsNone(p.state(".players.B.pending"))
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         p.a.execute("loaded=true;entities[100].x=40000")
         p.tick(32)
         self.assertFalse(self.offer(p))
@@ -294,26 +307,24 @@ class EmergencyLivesTests(unittest.TestCase):
         p.b.execute("loaded=false")
         p.tick(32)
         self.request(p)
-        self.assertIsNotNone(p.state(".players.B.pending"))
+        self.assertIsNone(p.state(".players.B.pending"))  # Client has not confirmed landing.
         p.b.execute("ctx.players.A.dc=true")
         p.tick(12)
         self.assertIsNone(p.state(".players.B.pending"))
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertIsNone(p.b.eval("calls.deserialize"))
 
     def test_waiting_cancel_and_normal_rescue_use_independent_allowances(self):
         p = Peers(self.configure + "settings.seconds=1")
         p.b.execute("loaded=false")
         self.request(p)
-        self.assertIsNotNone(p.state(".players.B.pending"))
-        p.a.execute("receive('A','statue_complete',encode({'B',1,60}))")
-        self.assertEqual(p.state(".players.B.pending.reason"), "emergency")
+        self.assertIsNone(p.state(".players.B.pending"))
         self.press(p, 64)
         p.b.execute("loaded=true")
         self.assertIsNone(p.state(".players.B.pending"))
         p.a.execute("receive('A','statue_complete',encode({'B',1,60}))")
         p.tick(12)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertEqual(p.state(".players.B.run"), 1)
         self.assertEqual(p.b.eval("calls.deserialize"), 1)
 
@@ -326,8 +337,8 @@ class EmergencyLivesTests(unittest.TestCase):
             fixture_identity.kind='continue'
             if PEER=='A' then globals.ew_coop_run_v1='{ledger}' end
         """)
-        self.assertEqual(resumed.state(".players.A.emergency_lives"), 2)
-        self.assertEqual(resumed.state(".players.B.emergency_lives"), 0)
+        self.assertEqual(resumed.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(resumed.state(".players.B.emergency_lives"), 2)
         resumed.a.execute("""
             receive('C','presence',encode({false,false,false,fixture_identity}))
             ctx.players.B.dc=true
@@ -336,10 +347,10 @@ class EmergencyLivesTests(unittest.TestCase):
         resumed.a.execute("ctx.players.B.dc=false")
         resumed.b.execute("ctx.cap.coop_revival.dead_ready()")
         resumed.flush()
-        self.assertEqual(resumed.state(".players.B.emergency_lives"), 0)
+        self.assertEqual(resumed.state(".players.B.emergency_lives"), 2)
         fresh = Peers(self.configure + "fixture_identity.run='3333333333333333'")
-        self.assertEqual(fresh.state(".players.A.emergency_lives"), 2)
-        self.assertEqual(fresh.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(fresh.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(fresh.state(".players.B.emergency_lives"), 4)
 
 
 class RevivalTests(unittest.TestCase):

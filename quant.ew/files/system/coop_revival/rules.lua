@@ -1,5 +1,10 @@
 -- Pure run bookkeeping. The host owns this table; Globals persist it with the save.
-local M = { EMERGENCY_START_UNITS = 2, EMERGENCY_CAPACITY_UNITS = 6 }
+local M = { EMERGENCY_VERSION = 3, EMERGENCY_START_UNITS = 4, EMERGENCY_CAPACITY_UNITS = 12 }
+local tier_prices = { [2] = 2, [3] = 3, [4] = 4 }
+
+function M.emergency_price(tier)
+    return tier_prices[tier]
+end
 
 local function integer(value, default, low, high)
     value = tonumber(value)
@@ -37,22 +42,6 @@ function M.migrate(state)
     if r.offer_return == nil then r.offer_return = false end
     if r.return_limit == nil then r.return_limit = 1 end
     if r.emergency_lives == nil or not state.emergency_world then r.emergency_lives = false end
-    local world = state.emergency_world
-    if r.emergency_lives and world.version == nil then
-        local supported = true
-        for _, p in pairs(state.players) do
-            local balance = p.emergency_lives
-            if balance ~= nil and balance ~= 0 and balance ~= 1 then supported = false; break end
-        end
-        if supported then
-            -- Keep old opted-in worlds on their one-charge economy.
-            for _, p in pairs(state.players) do
-                if p.emergency_lives ~= nil then p.emergency_lives = p.emergency_lives * 2 end
-                if p.pending and p.pending.reason == "emergency" then p.pending.emergency_price = 2 end
-            end
-            world.version = 1
-        end
-    end
     state.return_serial = state.return_serial or 0
     for _, p in pairs(state.players) do
         p.returns = p.returns or {}
@@ -62,8 +51,7 @@ end
 
 function M.emergency_capacity(state)
     local world = state.rules.emergency_lives and state.emergency_world
-    if world and world.version == 2 then return M.EMERGENCY_CAPACITY_UNITS end
-    if world and world.version == 1 then return M.EMERGENCY_START_UNITS end
+    if world and world.version == M.EMERGENCY_VERSION then return M.EMERGENCY_CAPACITY_UNITS end
 end
 
 function M.emergency_balance(state, peer)
@@ -118,14 +106,13 @@ function M.admit_emergency(state, peer, receipt)
 end
 
 function M.credit_emergency_heart(state, peer, origin)
-    if not state.emergency_world or state.emergency_world.version ~= 2
-        or type(state.emergency_claims) ~= "table" then return end
+    if type(state.emergency_claims) ~= "table" then return end
     local balance = M.emergency_balance(state, peer)
     if balance == nil then return end
     if state.emergency_claims[origin] then return "duplicate" end
     -- Resolve even a capped pickup. A replay after spending cannot pay out.
     state.emergency_claims[origin] = peer
-    state.players[peer].emergency_lives = math.min(M.EMERGENCY_CAPACITY_UNITS, balance + 1)
+    state.players[peer].emergency_lives = math.min(M.EMERGENCY_CAPACITY_UNITS, balance + 2)
     return balance < M.EMERGENCY_CAPACITY_UNITS and "credited" or "capped"
 end
 
@@ -171,6 +158,8 @@ function M.reserve(state, peer, death, reason, x, y, carrier, offer)
         p.pending.emergency_run = state.emergency_world.run
         p.pending.request = offer.request
         p.pending.emergency_price = offer.price
+        p.pending.emergency_tier = offer.tier
+        p.pending.emergency_landing = offer.landing
     end
     return p.pending
 end

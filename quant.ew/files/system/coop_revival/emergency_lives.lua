@@ -1,6 +1,8 @@
 local M = {}
 local directory = "mods/quant.ew/files/system/coop_revival/emergency/"
-local patterns = dofile_once("mods/quant.ew/files/system/coop_revival/emergency_patterns.lua")
+local revival = "mods/quant.ew/files/system/coop_revival/"
+local patterns = dofile_once(revival .. "emergency_patterns.lua")
+local timings = dofile_once(revival .. "emergency_quotes.lua")
 local directions = {
     { name = "up", key = 82, wasd = 26, pad = 11 },
     { name = "left", key = 80, wasd = 4, pad = 13 },
@@ -9,7 +11,7 @@ local directions = {
 }
 local slot_size, slot_gap, arrow_inset = 22, 3, 6
 local retry_frames = 45
-local attempt, neutral
+local attempt, neutral, shown
 local gui
 
 function M.can_interact(focused)
@@ -27,6 +29,12 @@ end
 
 function M.clear()
     release()
+    M.suspend()
+end
+
+function M.suspend()
+    ctx.coop_emergency_input_block = false
+    shown = nil
     neutral = false
     if gui then GuiStartFrame(gui) end
 end
@@ -117,11 +125,12 @@ local function correct_sound()
     GamePlaySound("data/audio/Desktop/ui.bank", "ui/item_move_success", x, y)
 end
 
-function M.update(view, pin, submit, cancel, cancel_pending)
+function M.update(view, pin, submit, cancel, cancel_pending, progress)
     if not view then M.clear(); return end
-    if attempt and (view.death ~= attempt.death or not view.offer or view.invalidated == attempt.offer.id
-        or not view.targets or not view.targets[attempt.offer.target]) then
-        GamePrint(view.waiting or "Emergency Life quote changed. No charge used.")
+    local now = GameGetFrameNum()
+    if attempt and (view.death ~= attempt.death or view.invalidated == attempt.offer.id
+        or now - attempt.active >= timings.entry_frames) then
+        GamePrint(view.waiting or "Revival entry expired. No charge used.")
         release()
         neutral = false
     end
@@ -133,10 +142,16 @@ function M.update(view, pin, submit, cancel, cancel_pending)
     local w, h = GuiGetScreenDimensions(gui)
     local mid = w / 2
     local y = math.floor(h * .63 - slot_size / 2)
-    local offer = attempt and attempt.offer or view.offer
-    local name = view.name or (offer and view.targets and view.targets[offer.target])
-    local pattern = offer and patterns.get(offer.price, offer.code)
-    ctx.coop_emergency_input_block = attempt ~= nil
+    local prior = shown
+    shown = nil
+    if prior and (prior.death ~= view.death or now - prior.frame > 1 or prior.offer.id == view.invalidated) then
+        prior = nil
+    end
+    local offer = attempt and attempt.offer or view.offer or (prior and prior.offer)
+    local name = view.name or (attempt and attempt.name) or (offer and view.targets and view.targets[offer.target])
+        or (prior and offer == prior.offer and prior.name)
+    local pattern = offer and patterns.get(offer.tier, offer.code)
+    ctx.coop_emergency_input_block = attempt ~= nil or view.pending == true
     if not name or not pattern then
         neutral = false
         label_at(mid, y, view.waiting or "Waiting for a revival quote.", .9)
@@ -145,7 +160,7 @@ function M.update(view, pin, submit, cancel, cancel_pending)
 
     local size = #pattern * slot_size + (#pattern - 1) * slot_gap + (#pattern >= 9 and 4 or 0)
     local x = math.floor(mid - size / 2)
-    local now, lower = GameGetFrameNum(), y + slot_size + 4
+    local lower = y + slot_size + 4
     local pad = not ModSettingGet("quant.ew.no_gamepad") and GameGetIsGamepadConnected()
     local short = offer.price - view.balance
     local step = view.pending and #pattern + 1 or attempt and attempt.step or 1
@@ -153,7 +168,7 @@ function M.update(view, pin, submit, cancel, cancel_pending)
     local clicked = draw_slots(pattern, step, x, y, alpha, short <= 0 and not view.pending)
     label_at(mid, y - 12, "Near " .. short_name(name) .. "   Cost " .. patterns.charges(offer.price)
         .. "   Balance " .. patterns.charges(view.balance), alpha)
-    local status = view.pending and "Checking safe placement..."
+    local status = view.pending and "Waiting for safe ground"
         or (short > 0 and ("Need " .. patterns.charges(short) .. " more"))
         or (attempt and now < attempt.retry and "Wrong direction. Try again shortly.")
         or (pad and "Arrows, WASD, D-pad or click" or "Arrows, WASD or click")
@@ -165,7 +180,10 @@ function M.update(view, pin, submit, cancel, cancel_pending)
         neutral = false
         return
     end
-    if view.pending or short > 0 then neutral = false; return end
+    if not attempt and not view.pending and offer == view.offer then
+        shown = { offer = offer, death = view.death, name = name, frame = now }
+    end
+    if view.pending then neutral = false; return end
     if not neutral then
         if direction_input(pad, true) ~= nil then return end
         neutral = true
@@ -176,16 +194,26 @@ function M.update(view, pin, submit, cancel, cancel_pending)
     if pressed == nil then return end
 
     if not attempt then
+        -- The edge may arrive in the same tick as a different network quote.
+        -- It belongs to the code the player could see on the preceding frame.
+        if prior then
+            offer, name = prior.offer, prior.name
+            pattern = patterns.get(offer.tier, offer.code)
+        end
+        if view.balance < offer.price then neutral = false; return end
         if pressed ~= pattern[1] then return end
-        attempt = { offer = offer, death = view.death, step = 2, retry = 0, release = cancel }
+        attempt = { offer = offer, name = name, death = view.death, step = 2, retry = 0, active = now, release = cancel }
         ctx.coop_emergency_input_block = true
         correct_sound()
         pin(view.death, offer.id)
         return
     end
+    if short > 0 then return end
     if now < attempt.retry then return end
     if pressed == pattern[attempt.step] then
         correct_sound()
+        attempt.active = now
+        if progress then progress(view.death, offer.id, attempt.step) end
         attempt.step = attempt.step + 1
         if attempt.step > #pattern then
             attempt = nil -- The host still owns the quoted lease while it commits.

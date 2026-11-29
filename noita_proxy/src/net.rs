@@ -1785,6 +1785,9 @@ impl NetManager {
         let mut msg = msg.split_ascii_whitespace();
         let key = msg.next();
         match key {
+            Some("coopplus_emergency_event") if state.local_world_ready => {
+                crate::startup_diagnostics::emergency_event(self.is_host(), msg);
+            }
             Some("coopplus_world_receipt")=>{
                 let text=msg.collect::<Vec<_>>().join(" ");
                 if let Err(error)=self.accept_world_receipt(&text,state,sendm) {

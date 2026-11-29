@@ -7,12 +7,12 @@ local catalog = {
     [4] = { "1242134", "143241234", "1234321234", "1234123412" },
 }
 
-function M.choose(price, serial, death)
-    return (serial + death * 3) % #catalog[price] + 1
+function M.choose(tier, serial, death)
+    return (serial + death * 3) % #catalog[tier] + 1
 end
 
-function M.get(price, index)
-    local group = catalog[price]
+function M.get(tier, index)
+    local group = catalog[tier]
     local code = group and group[index]
     if not code then return end
     local pattern = {}
@@ -20,10 +20,10 @@ function M.get(price, index)
     return pattern
 end
 
+local suffix = { [0] = "", ".25", ".5", ".75" }
+
 function M.charges(units)
-    if units % 2 == 0 then return tostring(units / 2) end
-    -- The stock Noita HUD font has no one-half glyph.
-    return tostring(math.floor(units / 2)) .. ".5"
+    return tostring(math.floor(units / 4)) .. suffix[units % 4]
 end
 
 return M

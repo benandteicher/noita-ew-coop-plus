@@ -21,18 +21,14 @@ function M.tier(score)
     return 2
 end
 
-function M.smooth(previous, score, last_lower)
-    local price = M.tier(score)
-    if not price then return end
-    if previous and price < previous then
-        local threshold = previous == 4 and dangerous or contested
-        if score >= threshold - margin and last_lower ~= price then return previous, price end
+function M.smooth(previous, score, last_tier)
+    local tier = M.tier(score)
+    if not tier then return end
+    if previous and tier ~= previous then
+        local threshold = math.max(previous, tier) == 4 and dangerous or contested
+        if math.abs(score - threshold) <= margin and last_tier ~= tier then return previous, tier end
     end
-    return price
-end
-
-function M.more_dangerous(price, score)
-    return price == 2 and score >= contested + margin or price == 3 and score >= dangerous + margin
+    return tier
 end
 
 local function threat(actor, entity, x, y, frame)

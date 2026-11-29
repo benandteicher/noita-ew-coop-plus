@@ -71,8 +71,8 @@ class Credits(unittest.TestCase):
             item_pickup(501, ctx.my_player.entity, '')
         """)
         p.tick(1)
-        self.assertEqual(p.state(".players.A.emergency_lives"), 3)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 6)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertEqual(p.a.eval("entities[100].c.DamageModelComponent.max_hp"), 9)
         p.b.execute("""
             -- Another local representation of the same canonical chest slot.
@@ -82,12 +82,31 @@ class Credits(unittest.TestCase):
             item_pickup(502, ctx.my_player.entity, '')
         """)
         p.tick(1)
-        self.assertEqual(p.state(".players.A.emergency_lives"), 3)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 3)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 6)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 6)
         self.assertEqual(p.b.eval("entities[200].c.DamageModelComponent.max_hp"), 11)
         self.assertEqual(p.state(".emergency_claims['C:173692170417:1']"), "A")
         self.assertEqual(p.state(".emergency_claims['C:173692170417:2']"), "B")
-        self.assertFalse(p.b.eval("next(decode(globals.ew_coop_emergency_pickups_v2).items) ~= nil"))
+        self.assertFalse(p.b.eval("next(decode(globals.ew_coop_emergency_pickups_v3).items) ~= nil"))
+
+    def test_fresh_early_guest_pickup_precedes_first_host_snapshot(self):
+        def early_pickup(p):
+            p.b.execute(PICKUP + """
+                make_heart(505, 'data/entities/items/pickup/heart.xml', 'C:173692170417:3')
+                item_pickup(505, ctx.my_player.entity, '')
+                for _=1,6 do tick() end
+                assert(entities[200].c.DamageModelComponent.max_hp == 9 and not EntityGetIsAlive(505))
+                assert(globals.ew_coop_emergency_pickups_v3 == nil)
+            """)
+
+        p = Peers(OPT_IN, before_first_snapshot=early_pickup)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
+        p.tick(2)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 6)
+        self.assertEqual(p.state(".emergency_claims['C:173692170417:3']"), "B")
+        self.assertIsNone(p.b.eval("next(decode(globals.ew_coop_emergency_pickups_v3).items)"))
 
     def test_non_pickup_and_excluded_paths_leave_balance_alone(self):
         p = Peers(OPT_IN)
@@ -107,8 +126,8 @@ class Credits(unittest.TestCase):
             assert(not CrossCall('ew_emergency_heart_before', 602, 200))
         """)
         p.tick(5)
-        self.assertEqual(p.state(".players.A.emergency_lives"), 2)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.A.emergency_lives"), 4)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertFalse(p.a.eval("next(decode(globals.ew_coop_run_v1).emergency_claims) ~= nil"))
 
     def test_cap_is_terminal_and_confirmed_price_debits_once(self):
@@ -116,40 +135,40 @@ class Credits(unittest.TestCase):
         p.a.execute("""
             local rules = dofile_once('mods/quant.ew/files/system/coop_revival/rules.lua')
             local state = decode(globals.ew_coop_run_v1)
-            assert(state.emergency_world.version == 2)
+            assert(state.emergency_world.version == 3)
             for n=1,4 do assert(rules.credit_emergency_heart(state, 'A', 'G:'..n) == 'credited') end
-            assert(rules.emergency_balance(state, 'A') == 6)
+            assert(rules.emergency_balance(state, 'A') == 12)
             assert(rules.credit_emergency_heart(state, 'A', 'G:5') == 'capped')
             state.players.A.death = 1
             local t = rules.reserve(state, 'A', 1, 'emergency', 100, 100, 'B', {request=1, price=3})
-            assert(t ~= nil and t.emergency_price == 3 and rules.emergency_balance(state, 'A') == 6)
+            assert(t ~= nil and t.emergency_price == 3 and rules.emergency_balance(state, 'A') == 12)
             assert(rules.finish(state, 'A', 1, t.id, true))
             state = decode(encode(state))
-            assert(rules.emergency_balance(state, 'A') == 3)
+            assert(rules.emergency_balance(state, 'A') == 9)
             assert(not rules.finish(state, 'A', 1, t.id, true))
             assert(rules.credit_emergency_heart(state, 'A', 'G:5') == 'duplicate')
-            assert(rules.emergency_balance(state, 'A') == 3)
-            assert(rules.emergency_balance(state, 'B') == 2)
+            assert(rules.emergency_balance(state, 'A') == 9)
+            assert(rules.emergency_balance(state, 'B') == 4)
         """)
 
-    def test_legacy_conversion_is_idempotent_and_preserves_original_qualification(self):
+    def test_legacy_ledgers_are_refused_without_reinterpreting_saved_balances(self):
         p = Peers(OPT_IN)
         p.a.execute("""
             local rules = dofile_once('mods/quant.ew/files/system/coop_revival/rules.lua')
             local old = decode(globals.ew_coop_run_v1)
-            old.emergency_world.version = nil
-            old.emergency_claims = nil
             old.players.A.emergency_lives = 0
             old.players.B.emergency_lives = 1
-            old.players.B.pending = {reason='emergency'}
-            rules.migrate(old)
-            rules.migrate(old)
-            assert(old.emergency_world.version == 1 and rules.emergency_capacity(old) == 2)
-            assert(old.players.B.pending.emergency_price == 2)
-            assert(rules.emergency_balance(old,'A') == 0 and rules.emergency_balance(old,'B') == 2)
-            assert(rules.emergency_balance(old,'C') == nil)
-            assert(not rules.credit_emergency_heart(old, 'A', 'G:12'))
-            assert(not rules.emergency_price_allowed(old, 3))
+            old.players.B.pending = {reason='emergency', emergency_price=2}
+            for _, version in ipairs({1, 2, 9, false}) do
+                old.emergency_world.version = version or nil
+                rules.migrate(old)
+                assert(old.emergency_world.version == (version or nil))
+                assert(old.players.B.pending.emergency_price == 2)
+                assert(old.players.A.emergency_lives == 0 and old.players.B.emergency_lives == 1)
+                assert(not rules.emergency_capacity(old) and not rules.emergency_balance(old, 'B'))
+                assert(not rules.credit_emergency_heart(old, 'A', 'G:12'))
+                assert(not rules.emergency_price_allowed(old, 3))
+            end
         """)
 
 
@@ -216,9 +235,10 @@ class Quotes(unittest.TestCase):
             assert(danger.smooth(3,1.4) == 3)
             assert(danger.smooth(3,1.4,2) == 2)
             assert(danger.smooth(4,0) == 2)
+            assert(danger.smooth(2,1.6) == 2 and danger.smooth(2,1.6,3) == 3)
         """)
 
-    def test_quotes_all_three_prices_and_debits_exact_half_units(self):
+    def test_quotes_all_three_prices_and_debits_exact_quarter_units(self):
         scenes = {
             2: "",
             3: "enemy(501,'data/entities/animals/zombie.xml',1,124,100,100,true)",
@@ -227,57 +247,94 @@ class Quotes(unittest.TestCase):
         for price, scene in scenes.items():
             with self.subTest(price=price):
                 p = self.prepare()
-                self.credit(p, 2)   # Before state: two charges.
                 p.a.execute(scene)
                 self.ui.request(p, price)
+                self.ui.wait_for_grant(p)
                 self.assertEqual(p.state(".players.B.pending.emergency_price"), price)
                 self.assertEqual(p.state(".players.B.emergency_lives"), 4)
                 p.tick(12)
                 self.assertEqual(p.state(".players.B.emergency_lives"), 4 - price)
-                self.assertEqual(p.state(".players.A.emergency_lives"), 2)
+                self.assertEqual(p.state(".players.A.emergency_lives"), 4)
                 self.assertAlmostEqual(p.b.eval("entities[300].c.DamageModelComponent.hp"), 2.4)
                 self.assertEqual(p.b.eval("entities[300].c.DamageModelComponent.max_hp"), 8)
 
-    def test_shortage_captures_nothing_and_danger_lock_survives_retreat(self):
+    def test_shortage_captures_nothing(self):
         p = self.prepare()
-        p.a.execute("enemy(501,'data/entities/animals/zombie.xml',1,124,100,100,true)")
+        self.ui.request(p)
+        p.tick(12)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        # A separate copy checks shortage with the previous confirmed balance.
+        ledger = p.a.eval("globals.ew_coop_run_v1")
+        p = Peers(self.ui.configure + f"""
+            fixture_identity.kind='continue'
+            if PEER=='A' then globals.ew_coop_run_v1='{ledger}' end
+            if PEER=='B' then
+                globals.ew_coop_death='2'
+                globals.ew_coop_death_location=encode({{death=2,x=80,y=100,ng=0}})
+            end
+        """)
+        p.a.execute(THREATS + "enemy(501,'data/entities/animals/zombie.xml',1,124,100,100,true)")
         code = self.ui.code(p, 3)
         self.ui.press(p, code[0])
         self.assertEqual(self.ui.sounds(p.b), 0)
         self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
-        self.credit(p, 2)
-        p.tick(1)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+
+    def test_pin_survives_movement_missing_terrain_and_replica_during_entry_and_wait(self):
+        p = self.prepare()
+        code = self.ui.code(p)
+        token = p.quotes["B"]["id"]
+        p.a.execute("entities[100].x=225")
+        p.b.execute("entities[100].x=225")
+        p.tick(40)
+        self.assertEqual(p.quotes["B"]["id"], token)
         self.ui.press(p, code[0])
-        p.a.execute("EntityKill(501)")
-        p.tick(35)
-        self.assertEqual(p.quotes['B']['price'], 2)
+        p.a.execute("blocked=true;entities[100].x=300")
+        p.b.execute("ctx.players.A.entity=nil")
+        p.tick(100)
         self.assertTrue(p.b.eval("ctx.coop_emergency_input_block"))
         for key in code[1:]:
             self.ui.press(p, key)
-        p.tick(12)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 1)
+        p.tick(35)
+        self.assertIsNone(p.state(".players.B.pending"))
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
+        self.assertEqual(self.ui.sounds(p.b), len(code))
+        p.a.execute("blocked=false")
+        p.b.execute("ctx.players.A.entity=100;entities[100].x=300")
+        p.tick(70)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.b.eval("calls.deserialize"), 1)
 
-    def test_new_fight_missing_target_and_expired_observation_invalidate_then_requote(self):
-        changes = (
-            "enemy(504,'data/entities/animals/boss_alchemist/boss_alchemist.xml',16,124,100,100,true)",
-            "ctx.players.A.status.is_alive=false",
-            "entities[100].x=225",
-            "loaded=false",
-            "blocked=true",
-        )
-        for changed in changes:
-            with self.subTest(changed=changed):
+    def test_true_loss_and_unsafe_timeout_are_free(self):
+        for change, frames in (("ctx.players.A.status.is_alive=false", 12), ("blocked=true", 250)):
+            with self.subTest(change=change):
                 p = self.prepare()
-                self.credit(p, 3)
-                first = self.ui.code(p)[0]
-                self.ui.press(p, first)
-                self.assertTrue(p.b.eval("ctx.coop_emergency_input_block"))
-                p.a.execute(changed)
-                p.tick(35)
+                code = self.ui.code(p)
+                self.ui.press(p, code[0])
+                p.a.execute(change)
+                for key in code[1:]:
+                    self.ui.press(p, key)
+                p.tick(frames)
                 self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
                 self.assertIsNone(p.state(".players.B.pending"))
-                self.assertEqual(p.state(".players.B.emergency_lives"), 5)
-                self.assertEqual(self.ui.sounds(p.b), 1)
+                self.assertEqual(p.state(".players.B.emergency_lives"), 4)
+                self.assertIsNone(p.b.eval("calls.deserialize"))
+
+    def test_pressing_visible_code_pins_previous_quote_during_network_race(self):
+        p = self.prepare()
+        code = self.ui.code(p)
+        original = p.quotes["B"]["id"]
+        p.a.execute("enemy(501,'data/entities/animals/boss_alchemist/boss_alchemist.xml',16,124,100,100,true)")
+        for _ in range(65):
+            p.tick(1)
+            if p.quotes["B"]["id"] != original:
+                break
+        self.assertEqual(p.quotes["B"]["tier"], 4)
+        for key in code:
+            self.ui.press(p, key)
+        p.tick(12)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(self.ui.sounds(p.b), len(code))
 
     def test_normal_rescue_wins_before_final_validation(self):
         p = self.prepare()
@@ -287,7 +344,7 @@ class Quotes(unittest.TestCase):
         p.flush()
         p.tick(12)
         self.assertEqual(p.state(".players.B.resolved"), 1)
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
         self.assertFalse(p.b.eval("ctx.coop_emergency_input_block"))
 
     def test_saved_confirmation_debits_after_resume_without_receipt_delivery(self):
@@ -295,6 +352,7 @@ class Quotes(unittest.TestCase):
         self.credit(p, 2)
         p.a.execute("enemy(501,'data/entities/animals/zombie.xml',1,124,100,100,true)")
         self.ui.request(p, 3)
+        self.ui.wait_for_grant(p)
         # Drop the dead player's post-restore network messages just as the engine
         # closes after saving the local restore proof and before the host ACK.
         p.b.globals().SEND = lambda *_: None
@@ -312,15 +370,15 @@ class Quotes(unittest.TestCase):
                 ctx.my_player.status.is_alive = true
             end
         """)
-        self.assertEqual(resumed.state(".players.B.emergency_lives"), 1)
+        self.assertEqual(resumed.state(".players.B.emergency_lives"), 5)
         self.assertIsNone(resumed.state(".players.B.pending"))
         resumed.b.execute("ctx.cap.coop_revival.dead_ready()")
         resumed.flush()
-        self.assertEqual(resumed.state(".players.B.emergency_lives"), 1)
+        self.assertEqual(resumed.state(".players.B.emergency_lives"), 5)
         resumed.a.execute("""
             receive('B','emergency_pickups',encode({fixture_identity.run,fixture_identity.rules,{{'G:1','normal'}}}))
         """)
-        self.assertEqual(resumed.state(".players.B.emergency_lives"), 1)
+        self.assertEqual(resumed.state(".players.B.emergency_lives"), 5)
 
     def test_authentication_and_stale_report_never_supplies_a_calm_quote(self):
         p = self.prepare()
@@ -335,7 +393,7 @@ class Quotes(unittest.TestCase):
         """)
         p.tick(95)
         self.assertFalse(p.quotes.get("B"))
-        self.assertEqual(p.state(".players.B.emergency_lives"), 2)
+        self.assertEqual(p.state(".players.B.emergency_lives"), 4)
 
     def test_longest_pattern_at_narrow_width_and_unambiguous_first_inputs(self):
         p = self.prepare()
@@ -343,8 +401,8 @@ class Quotes(unittest.TestCase):
             local base='mods/quant.ew/files/system/coop_revival/'
             local input=dofile_once(base..'emergency_lives.lua')
             local codes=dofile_once(base..'emergency_patterns.lua')
-            assert(codes.charges(0)=='0' and codes.charges(1)=='0.5' and codes.charges(3)=='1.5'
-                and codes.charges(5)=='2.5' and codes.charges(6)=='3')
+            assert(codes.charges(0)=='0' and codes.charges(1)=='0.25' and codes.charges(3)=='0.75'
+                and codes.charges(6)=='1.5' and codes.charges(12)=='3')
             local sizes={}
             for price=2,4 do
                 for id=1,4 do
@@ -354,7 +412,7 @@ class Quotes(unittest.TestCase):
                 end
             end
             assert(sizes[2][4] and sizes[2][6] and sizes[3][5] and sizes[3][8] and sizes[4][7] and sizes[4][10])
-            local view={death=1,targets={A='Teammate'},balance=6,offer={target='A',id=10,price=4,code=3}}
+            local view={death=1,targets={A='Teammate'},balance=6,offer={target='A',id=10,tier=4,price=4,code=3}}
             local arrows, wasd={82,80,81,79}, {26,4,22,7}
             local pattern=codes.get(4,3)
             screen_w=427;screen_h=240
