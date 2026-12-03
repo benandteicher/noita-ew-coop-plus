@@ -45,11 +45,19 @@ function M.credit_heart(player, balance)
     return balance < M.PERSONAL_CAPACITY and "credited" or "capped"
 end
 
+function M.orb_base(id)
+    -- The supported engine uses base ID + 128 in the west and + 256 in
+    -- the east. Keep the engine ID as the receipt so duplicate representations
+    -- of the same find agree, including through Continue.
+    if type(id) ~= "number" or id < 0 or id > 267 or id % 1 ~= 0 then return end
+    local base = id % 128
+    if base <= 11 then return base end
+end
+
 function M.valid_orb(key)
     if type(key) ~= "string" or #key > 8 then return false end
     local id = tonumber(key:match("^O:(%d+)$"))
-    return id ~= nil and key == ("O:%d"):format(id)
-        and (id <= 11 or (id >= 100 and id <= 111) or (id >= 200 and id <= 211))
+    return M.orb_base(id) ~= nil and key == ("O:%d"):format(id)
 end
 
 local function record(state, collection, key, peer, target)

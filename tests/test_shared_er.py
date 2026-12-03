@@ -124,7 +124,9 @@ class SharedAccounting(unittest.TestCase):
             assert(R.finish(S,'A',1,t.id,true) and S.emergency_shared==52)
             assert(E.credit_orb(S,'B','O:0')=='duplicate' and E.credit_orb(S,'B','O:1')=='duplicate')
             assert(S.emergency_shared==52)
-            assert(E.credit_orb(S,'B','O:100')=='credited' and S.emergency_shared==92)
+            assert(E.credit_orb(S,'B','O:128')=='credited' and S.emergency_shared==92)
+            assert(E.credit_orb(S,'B','O:256')=='credited' and S.emergency_shared==100)
+            assert(not E.credit_orb(S,'A','O:100') and not E.credit_orb(S,'A','O:1340'))
             assert(not E.credit_orb(S,'A','O:54'))
         """)
 
@@ -168,11 +170,11 @@ class SharedWitnesses(unittest.TestCase):
         self.assertEqual(p.state(".emergency_shared"), 100)
         self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:0'].player"), "B")
         self.assertIsNone(p.b.eval("next(decode(globals.ew_coop_emergency_pickups_v4).items)"))
-        p.a.execute("assert(orb(504,0,physical,false,true)); assert(orb(505,100,physical,false,true))")
+        p.a.execute("assert(orb(504,0,physical,false,true)); assert(orb(505,128,physical,false,true))")
         p.tick(2)
         self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:0'].player"), "B")
-        self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:100'].player"), "A")
-        self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:100'].units"), 0)
+        self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:128'].player"), "A")
+        self.assertEqual(p.state(".emergency_shared_receipts.orbs['O:128'].units"), 0)
 
     def test_early_guest_heart_and_orb_drop_are_distinct(self):
         def early(pair):

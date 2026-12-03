@@ -1600,16 +1600,16 @@
       "size": 10077
     },
     "quant.ew/files/system/coop_revival/shared_er.lua": {
-      "sha256": "4a1b4666f0865377541d0a9c3c5bc5b010c765b2817cc62e61a84064c4b0a7ff",
-      "size": 5182
+      "sha256": "fa9227a759bab4a24204fa95d05eeee59125df3e96a6c0b793bd50fa0b9425c1",
+      "size": 5499
     },
     "quant.ew/files/system/coop_revival/shared_orb_picked_up.lua": {
       "sha256": "45fefef3968c55089266bbb11054a8645b6d479c915b344c9926c13bd18b3d34",
       "size": 321
     },
     "quant.ew/files/system/coop_revival/shared_orbs.lua": {
-      "sha256": "f88398593c9a446c5fd3b2d43613b57300367ea6433d57ffefb8f65c599c7426",
-      "size": 2503
+      "sha256": "75ab702e0d651b4f0bef3815b059748b528ce12a5119f45b24c93e19bd172dce",
+      "size": 2410
     },
     "quant.ew/files/system/coop_revival/visuals.lua": {
       "sha256": "10b4f5981238113faf786afd3484ceeff22f1b19d6bfba3e0a6fd7c3d5604950",
@@ -3620,8 +3620,8 @@
       "size": 3617
     },
     "tests/test_shared_er.py": {
-      "sha256": "cfc6d266c900810775bb090fd613feb222a89ecabd26e7a05166dc181f7a9d4e",
-      "size": 13333
+      "sha256": "efe70e9a3014c8a0e2d902b0fa59eb5e5c58be04dcc25de7e3adf6980cdb8806",
+      "size": 13510
     },
     "tests/test_shared_income.py": {
       "sha256": "bd6e90c1100754d47f946d4ab48cb77888ece7e4b999d9d2b73d973bc668890a",

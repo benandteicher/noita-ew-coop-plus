@@ -13,9 +13,7 @@ function M.identify(item)
     local orb = EntityGetFirstComponentIncludingDisabled(item, "OrbComponent")
     if not item_component or not orb or ComponentGetValue2(item_component, "auto_pickup") then return end
     local id = ComponentGetValue2(orb, "orb_id")
-    if type(id) ~= "number" or id % 1 ~= 0 or id % 100 ~= base then return end
-    local key = ("O:%d"):format(id)
-    if shared.valid_orb(key) then return key end
+    if shared.orb_base(id) == base then return ("O:%d"):format(id) end
 end
 
 function M.confirmed(key)
