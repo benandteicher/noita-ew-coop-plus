@@ -1,9 +1,11 @@
 -- Pure run bookkeeping. The host owns this table; Globals persist it with the save.
 local M = { EMERGENCY_VERSION = 3, EMERGENCY_START_UNITS = 4, EMERGENCY_CAPACITY_UNITS = 12 }
+local shared = dofile_once("mods/quant.ew/files/system/coop_revival/shared_er.lua")
 local tier_prices = { [2] = 2, [3] = 3, [4] = 4 }
 
-function M.emergency_price(tier)
-    return tier_prices[tier]
+function M.emergency_price(tier, version)
+    if version == shared.VERSION then return shared.price(tier) end
+    if not version or version == M.EMERGENCY_VERSION then return tier_prices[tier] end
 end
 
 local function integer(value, default, low, high)
@@ -51,12 +53,15 @@ end
 
 function M.emergency_capacity(state)
     local world = state.rules.emergency_lives and state.emergency_world
-    if world and world.version == M.EMERGENCY_VERSION then return M.EMERGENCY_CAPACITY_UNITS end
+    if not world then return end
+    if world.version == M.EMERGENCY_VERSION then return M.EMERGENCY_CAPACITY_UNITS end
+    if shared.valid(state) then return shared.CAPACITY end
 end
 
 function M.emergency_balance(state, peer)
     local capacity = M.emergency_capacity(state)
     local p = state.players[peer]
+    if capacity == shared.CAPACITY then return shared.personal(state, p) end
     local units = p and p.emergency_lives
     if capacity and type(units) == "number" and units % 1 == 0 and units >= 0 and units <= capacity then
         return units
@@ -65,7 +70,17 @@ end
 
 function M.emergency_price_allowed(state, price)
     local capacity = M.emergency_capacity(state)
-    return capacity and (price == 2 or (capacity > 2 and (price == 3 or price == 4)))
+    if capacity == shared.CAPACITY then return price == 32 or price == 40 or price == 48 end
+    return capacity and (price == 2 or price == 3 or price == 4)
+end
+
+function M.emergency_funding(state, peer, price)
+    if not M.emergency_price_allowed(state, price) then return end
+    if shared.valid(state) then return shared.funding(state, peer, price) end
+    local balance = M.emergency_balance(state, peer)
+    if balance ~= nil then
+        return { personal = math.min(balance, price), shared = 0, shortage = math.max(0, price - balance) }
+    end
 end
 
 function M.runtime(state, get)
@@ -101,7 +116,7 @@ function M.admit_emergency(state, peer, receipt)
         or receipt.kind ~= "new" or world.run ~= receipt.run or world.rules ~= receipt.rules then return false end
     local p = M.player(state, peer)
     if p.emergency_lives ~= nil then return false end
-    p.emergency_lives = M.EMERGENCY_START_UNITS
+    p.emergency_lives = world.version == shared.VERSION and 0 or M.EMERGENCY_START_UNITS
     return true
 end
 
@@ -112,6 +127,7 @@ function M.credit_emergency_heart(state, peer, origin)
     if state.emergency_claims[origin] then return "duplicate" end
     -- Resolve even a capped pickup. A replay after spending cannot pay out.
     state.emergency_claims[origin] = peer
+    if shared.valid(state) then return shared.credit_heart(state.players[peer], balance) end
     state.players[peer].emergency_lives = math.min(M.EMERGENCY_CAPACITY_UNITS, balance + 2)
     return balance < M.EMERGENCY_CAPACITY_UNITS and "credited" or "capped"
 end
@@ -141,10 +157,12 @@ function M.reserve(state, peer, death, reason, x, y, carrier, offer)
     if death <= p.resolved or death ~= p.death or p.pending then return nil end
     if reason == "statue" and (not state.rules.statue or M.remaining(state, peer) == 0) then return nil end
     if reason == "return" and (not offer or M.return_remaining(state,peer,offer.room.stage)==0) then return nil end
+    local funding
     if reason == "emergency" then
-        local balance = M.emergency_balance(state, peer)
-        if not carrier or not offer or not M.emergency_price_allowed(state, offer.price)
-            or balance == nil or balance < offer.price then return nil end
+        if not carrier or not offer then return end
+        funding = M.emergency_funding(state, peer, offer.price)
+        if not funding or funding.shortage > 0 then return end
+        if shared.valid(state) and shared.price(offer.tier) ~= offer.price then return end
     end
     state.serial = state.serial + 1
     -- Freeze health when authorized, including while placement is waiting.
@@ -160,6 +178,10 @@ function M.reserve(state, peer, death, reason, x, y, carrier, offer)
         p.pending.emergency_price = offer.price
         p.pending.emergency_tier = offer.tier
         p.pending.emergency_landing = offer.landing
+        if shared.valid(state) then
+            p.pending.emergency_personal = funding.personal
+            p.pending.emergency_shared = funding.shared
+        end
     end
     return p.pending
 end
@@ -171,10 +193,14 @@ function M.finish(state, peer, death, id, success)
     if success then
         if death <= p.resolved then return false end
         if t.reason == "emergency" then
-            local balance = M.emergency_balance(state, peer)
-            if balance == nil or not M.emergency_price_allowed(state, t.emergency_price)
-                or balance < t.emergency_price then return false end
-            p.emergency_lives = balance - t.emergency_price
+            if shared.valid(state) then
+                if not shared.debit(state, peer, p, t) then return false end
+            else
+                local balance = M.emergency_balance(state, peer)
+                if balance == nil or not M.emergency_price_allowed(state, t.emergency_price)
+                    or balance < t.emergency_price then return false end
+                p.emergency_lives = balance - t.emergency_price
+            end
         end
         if t.reason == "statue" then
             p.run, p.stage = p.run + 1, p.stage + 1

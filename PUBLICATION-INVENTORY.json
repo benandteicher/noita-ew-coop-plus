@@ -1,6 +1,6 @@
 {
-  "baselineSourceCommit": "3e64447a5a0ca819d7b5bc70326e552275698b94",
-  "build": 31,
+  "baselineSourceCommit": "b0228fe644e6713a2bd61e815f6569569cc340e9",
+  "build": 32,
   "channel": "stable",
   "files": {
     ".gitignore": {
@@ -532,8 +532,8 @@
       "size": 7793
     },
     "noita_proxy/src/net.rs": {
-      "sha256": "9db40997a9d210c98d0d0c8faf068035c9e2a9f1e795c5dd6e62f075fa515bec",
-      "size": 107078
+      "sha256": "b01f8d79aaa19e7d77e45fa9036d9fe9d4d5c71a7f464185e46c10220749ffab",
+      "size": 107254
     },
     "noita_proxy/src/net/audio.rs": {
       "sha256": "e5e7a63f719e5e2259e30f0e25a8c6b1a4c8a8254d2b60c79c60d35a89f0b0ec",
@@ -624,8 +624,8 @@
       "size": 5895
     },
     "noita_proxy/src/startup_diagnostics.rs": {
-      "sha256": "de70170c4ce7e31e54c45cc8defc2b30028d9cff906dd530a0173025d14a2974",
-      "size": 14549
+      "sha256": "16e36bd18b4ae4f9a453d6e201e1c4e7d3ee38b3d7bfc2a5c19b019f6e239a7b",
+      "size": 15728
     },
     "noita_proxy/src/util/lang.rs": {
       "sha256": "c62ed42bed25e7b42742e7c97fdbd812c0380cc463416a02db37c26048ac9d4a",
@@ -1388,8 +1388,8 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "f0550d916b39e45ee244dca25c10306c13edb32af115cb20f3299fbf16e8c138",
-      "size": 55050
+      "sha256": "d0655f99ba5afbeba1d1d0dfbfed2e6aaefa1f2e03f2947c8b87a71d80a7f852",
+      "size": 60438
     },
     "quant.ew/files/system/coop_revival/emergency/down.png": {
       "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
@@ -1436,16 +1436,16 @@
       "size": 4500
     },
     "quant.ew/files/system/coop_revival/emergency_lives.lua": {
-      "sha256": "29e629422b25269798c3d461acab28df104f7deb880486b76287258c37f8d513",
-      "size": 8875
+      "sha256": "1a6f23d2a2d73247bd1c7f7243b9d47ee1b4c8de80af0c174dfaed39f73d80a0",
+      "size": 9563
     },
     "quant.ew/files/system/coop_revival/emergency_patterns.lua": {
       "sha256": "eca3fb3a7026db72ab44abdf3e513459d11fb91ca436fdc04a8d52670959cda4",
       "size": 858
     },
     "quant.ew/files/system/coop_revival/emergency_quotes.lua": {
-      "sha256": "32a6cbfadc39a57bcbf41457616587b88ccce1fb88e63887c8306f500220d2e6",
-      "size": 16237
+      "sha256": "515ed6de56ec614438677267e7a310931ea2b7818c9f180fa7268e667b60bc28",
+      "size": 16295
     },
     "quant.ew/files/system/coop_revival/heart_credits.lua": {
       "sha256": "a08d0acbf14e09ffbc94e9fcd81092db92648cb89f9c0849cd811cfc01c9517b",
@@ -1456,12 +1456,12 @@
       "size": 368
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "7a31a761882b676e9806fc17391479ede2b79798d53798a63ee671036959c6f4",
-      "size": 7422
+      "sha256": "384cb6bdea9f240623f3db930c8442447c6973c764ac4217a630c784ea110f43",
+      "size": 9838
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
-      "sha256": "4d870cbfb08a8cb90261bdd4e52cd70a994bedebabc15ae579e17a893a6b8f3d",
-      "size": 2189
+      "sha256": "609d6bac893402b40224b9ff9b47bd550403282aa073b15403879bee9799cae7",
+      "size": 2796
     },
     "quant.ew/files/system/coop_revival/particles.lua": {
       "sha256": "d771a33fc01b631061bb69f9f71d295f519ea9596be9dd77c9eb8ba3a1fc9c55",
@@ -1596,8 +1596,20 @@
       "size": 99
     },
     "quant.ew/files/system/coop_revival/rules.lua": {
-      "sha256": "489bf848d66c0abdb0c256dd6c3088979330e0b874976385bd0006bc979774c6",
-      "size": 8675
+      "sha256": "59dcbf466bd296199dd5bddad89019d1e70397275eaa5612269b66155f8a9e6a",
+      "size": 10077
+    },
+    "quant.ew/files/system/coop_revival/shared_er.lua": {
+      "sha256": "4a1b4666f0865377541d0a9c3c5bc5b010c765b2817cc62e61a84064c4b0a7ff",
+      "size": 5182
+    },
+    "quant.ew/files/system/coop_revival/shared_orb_picked_up.lua": {
+      "sha256": "45fefef3968c55089266bbb11054a8645b6d479c915b344c9926c13bd18b3d34",
+      "size": 321
+    },
+    "quant.ew/files/system/coop_revival/shared_orbs.lua": {
+      "sha256": "f88398593c9a446c5fd3b2d43613b57300367ea6433d57ffefb8f65c599c7426",
+      "size": 2503
     },
     "quant.ew/files/system/coop_revival/visuals.lua": {
       "sha256": "10b4f5981238113faf786afd3484ceeff22f1b19d6bfba3e0a6fd7c3d5604950",
@@ -3232,8 +3244,8 @@
       "size": 783
     },
     "quant.ew/settings.lua": {
-      "sha256": "0ff6f392797a7c5d36822aa1c6d354e6717a2eda6a793d6d424e0bdc9bec5f06",
-      "size": 28705
+      "sha256": "f86423b82a35dbac4a46594ed20f8b7dfe9570146747006a5e38a032cbf91cef",
+      "size": 28815
     },
     "quant.ew/translations.csv": {
       "sha256": "28402c09b2414b85f5b534d660c57446bc8701be0c55dbd220d5d5461b922311",
@@ -3376,8 +3388,8 @@
       "size": 1037
     },
     "tests/coop_fixture.lua": {
-      "sha256": "77027fc6aa2d7ed7baf9c91a4395a69e5cb8313a0c6438e0134a6c60e1641f85",
-      "size": 13490
+      "sha256": "9ae203c052ca74a82de22161f54e2d55ea03c222ba0e4d77f108d25b4324b336",
+      "size": 14628
     },
     "tests/income_fixture.lua": {
       "sha256": "6e0a21512dc5ca95efb2abf8cafe6e018653b52f1758d3f0dc5e6368a04d29a9",
@@ -3400,12 +3412,12 @@
       "size": 5821
     },
     "tests/test_c115.py": {
-      "sha256": "d163c55353ea2c6ad6bcb2ee2d91f37663ff50081e7b2fe6de3891405219e696",
-      "size": 23743
+      "sha256": "7a24657d1da8754ece7ebbbc1bc476ff653fb2682a5b498fc62ca224aec13fcc",
+      "size": 23772
     },
     "tests/test_coop_revival.py": {
-      "sha256": "a9ce7ab57a1daaa8ae112e3b982a7465e4defab313848dfd8564bd63bdf13723",
-      "size": 51933
+      "sha256": "52624bc9e745f4ec55c957aacc9a3de3fc45bdc1f8639abdc9a45118c8942731",
+      "size": 52170
     },
     "tests/test_discord_status_bridge.py": {
       "sha256": "9db232a0676a67d326adbbfddc4009746d195116d0add780f0ebcb60ff7c4831",
@@ -3607,6 +3619,10 @@
       "sha256": "b76c19212fc09c1737e612d7d2c3a94b4d5438aa1c0dc0395b2138c80fdb85e4",
       "size": 3617
     },
+    "tests/test_shared_er.py": {
+      "sha256": "cfc6d266c900810775bb090fd613feb222a89ecabd26e7a05166dc181f7a9d4e",
+      "size": 13333
+    },
     "tests/test_shared_income.py": {
       "sha256": "bd6e90c1100754d47f946d4ab48cb77888ece7e4b999d9d2b73d973bc668890a",
       "size": 19994
@@ -3773,5 +3789,5 @@
     }
   },
   "schema": 1,
-  "version": "1.9.18.24"
+  "version": "1.9.18.25"
 }

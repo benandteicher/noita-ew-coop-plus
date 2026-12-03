@@ -5,6 +5,16 @@ local function finite(n)return type(n)=='number'and n==n and math.abs(n)<1e9 end
 M.finite=finite
 function M.ng()return tonumber(SessionNumbersGetValue('NEW_GAME_PLUS_COUNT'))or 0 end
 local function mountain(x,y)return BiomeMapGetName(x,y)=='$biome_holymountain'end
+-- Main vanilla map, before New Game Plus. The three early altar rows in the
+-- owned game's biome image are 16, 19 and 23, with the world origin at row 14
+-- and column 35. Restrict to the three original altar columns (33 through 35).
+local first_mountains = { [2] = "mines", [5] = "coal_pits", [9] = "snowy_depths" }
+function M.shared_milestone(x, y, ng)
+    if ng ~= 0 or not finite(x) or not finite(y) or x < -1024 or x >= 512
+        or BiomeMapGetSize() ~= 70 then return end
+    local milestone = first_mountains[math.floor(y / 512)]
+    if milestone and mountain(x, y) then return milestone end
+end
 function M.room(x,y,ng)
     if not finite(x)or not finite(y)or not mountain(x,y)then return end
     local width=BiomeMapGetSize()*512

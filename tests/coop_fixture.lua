@@ -3,6 +3,8 @@ frame, realtime, focused, loaded, blocked, menu = 0, 0, true, true, false, false
 globals, flags, entities, calls, cross, rpc_handlers = {}, {}, {}, {}, {}, {}
 calls.camera_free, calls.camera = false, { 100, 100 }
 virtual_files = { ['data/entities/animals/boss_centipede/boss_centipede_update.lua'] = READ('tests/boss_lifecycle_fixture.lua') }
+virtual_files['data/scripts/items/orb_pickup.lua'] =
+    'function item_pickup(item, actor)\n\t\t\t\tEntityLoad( "data/entities/items/pickup/heart.xml", pos_x, pos_y )\nend'
 for _, f in ipairs({'director_helpers', 'biome_scripts'}) do
     virtual_files['data/scripts/' .. f .. '.lua'] = 'local entity = EntityLoad( "data/entities/items/pickup/heart.xml", x, y)'
 end
@@ -223,6 +225,20 @@ if PEER == 'B' then
     globals.ew_local_player_dead = encode(saved)
 end
 function load_modules()
+    if fixture_legacy_er and PEER == 'A' and not globals.ew_coop_run_v1
+        and settings.enabled and settings.emergency_lives and ctx.proxy_opt.game_mode == 'local_health'
+        and ctx.proxy_opt.no_notplayer and not ctx.proxy_opt.pvp and not ctx.proxy_opt.perma_death then
+        local identity = ctx.cap.run_session and ctx.cap.run_session.verified_identity()
+        if identity and identity.kind == 'new' then
+            -- The b31 regression scenarios start from a version 3 checkpoint.
+            local rules = dofile_once('mods/quant.ew/files/system/coop_revival/rules.lua')
+            local state = rules.new(rules.settings(function(key) return settings[key] end))
+            state.emergency_world = { version = 3, run = identity.run, rules = identity.rules }
+            state.emergency_claims = {}
+            rules.player(state, PEER).emergency_lives = 4
+            globals.ew_coop_run_v1 = encode(state)
+        end
+    end
     coop = assert(loadstring(READ('mods/quant.ew/files/system/coop_revival/coop_revival.lua')))()
     health = assert(loadstring(READ('mods/quant.ew/files/system/local_health/local_health.lua')))()
     coop.on_local_player_spawn()

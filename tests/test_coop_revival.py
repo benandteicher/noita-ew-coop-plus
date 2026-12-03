@@ -63,6 +63,7 @@ class Peers:
 
 class EmergencyLivesTests(unittest.TestCase):
     configure = """
+        fixture_legacy_er = true
         settings.emergency_lives = true
         fixture_identity = { kind = 'new', run = '1111111111111111', rules = '2222222222222222' }
         ctx.cap.run_session = { verified_identity = function() return fixture_identity end }
@@ -114,7 +115,7 @@ class EmergencyLivesTests(unittest.TestCase):
             p.tick(1)
         self.fail("The checked landing did not receive a host grant")
 
-    def test_fresh_verified_players_and_disabled_or_unverified_worlds(self):
+    def test_legacy_players_and_disabled_or_unverified_worlds(self):
         p = Peers(self.configure)
         self.assertEqual(p.state(".players.A.emergency_lives"), 4)
         self.assertEqual(p.state(".players.B.emergency_lives"), 4)
@@ -924,6 +925,8 @@ class ShopSourceInspectionTests(unittest.TestCase):
 class RuleTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.globals().READ = lambda path: (ROOT / path.removeprefix("mods/")).read_text(encoding="utf8")
+        self.lua.execute("function dofile_once(path) return assert(loadstring(READ(path)))() end")
         self.lua.execute("R=" + "assert(loadstring(...))()", (ROOT / "quant.ew/files/system/coop_revival/rules.lua").read_text())
 
     def test_limits_reset_deduplication_and_boss_options(self):

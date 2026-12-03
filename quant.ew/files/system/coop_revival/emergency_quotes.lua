@@ -65,7 +65,7 @@ function M.create(api)
             sequence = sequence + 1
             quote.previous = old
             if old then old.replaced = now end
-            quote.offer = { id = sequence, target = actual.target, tier = tier, price = rules.emergency_price(tier),
+            quote.offer = { id = sequence, target = actual.target, tier = tier, price = rules.emergency_price(tier, world.version),
                 code = patterns.choose(tier, sequence, quote.death) }
         end
         quote.offer.seen = now
@@ -75,9 +75,10 @@ function M.create(api)
     rpc.opts_reliable()
     rpc.opts_everywhere()
     function rpc.emergency_quote_notice(peer, run, rule_id, death, offer, reason, invalidated)
-        if ctx.rpc_peer_id ~= ctx.host_id or peer ~= ctx.my_id or not world_for(run, rule_id) then return end
+        local world = world_for(run, rule_id)
+        if ctx.rpc_peer_id ~= ctx.host_id or peer ~= ctx.my_id or not world then return end
         if not view or view.death ~= death or view.run ~= run then return end
-        view.offer = type(offer) == "table" and offer.price == rules.emergency_price(offer.tier)
+        view.offer = type(offer) == "table" and offer.price == rules.emergency_price(offer.tier, world.version)
             and patterns.get(offer.tier, offer.code) and offer or nil
         view.seen, view.reason = GameGetFrameNum(), reason or nil
         if invalidated then view.invalidated = invalidated end

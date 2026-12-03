@@ -122,12 +122,56 @@ local function render_gauge(gui, screen_w, screen_h, balance, capacity)
     end
 end
 
-function M.render(gui, status, hidden, emergency_balance, emergency_capacity)
+local function render_shared_gauge(gui, screen_w, screen_h, reserve, own, robe)
+    if type(reserve) ~= "number" or reserve < 0 or reserve > 100 or reserve % 1 ~= 0
+        or type(own) ~= "number" or own < 0 or own > 8 or own % 1 ~= 0 then return end
+    -- One native pixel per two points. The four rows above the shared scale
+    -- leave room for a full local buffer even when the whole reserve is full.
+    local x, bottom = math.floor(screen_w) - 19, math.floor(screen_h) - 22
+    local top = bottom - 55
+    GuiZSet(gui, 10)
+    rectangle(gui, 180, x, top, 9, 56, { .17, .135, .115 }, 1)
+    rectangle(gui, 181, x + 1, top + 1, 7, 54, { .105, .078, .073 }, 1)
+    GuiZSet(gui, 9)
+    rectangle(gui, 182, x + 1, top, 7, 1, { .58, .48, .38 }, 1)
+    rectangle(gui, 183, x, top + 1, 1, 54, { .36, .28, .23 }, 1)
+    rectangle(gui, 184, x + 1, bottom, 7, 1, { .39, .30, .24 }, 1)
+    local shared_rows = math.floor(reserve / 2)
+    local fill_top = bottom - shared_rows
+    rectangle(gui, 185, x + 1, fill_top, 7, shared_rows, { .43, .15, .12 }, 1)
+    rectangle(gui, 186, x + 2, fill_top, 4, shared_rows, { .69, .30, .23 }, 1)
+    rectangle(gui, 187, x + 2, fill_top, 1, shared_rows, { .86, .44, .30 }, 1)
+    GuiZSet(gui, 8)
+    for tick = 1, 5 do
+        local row = bottom - tick * 10
+        local tint = reserve >= tick * 20 and { .96, .63, .44 } or { .49, .39, .32 }
+        rectangle(gui, 188 + tick, x + 7, row, 1, 1, tint, 1)
+    end
+    local own_rows = math.floor(own / 2)
+    if own_rows == 0 then return end
+    local color = { .62, .51, .80 }
+    if type(robe) == "number" and robe >= 0 and robe <= 16777215 then
+        color = { robe % 256 / 255, math.floor(robe / 256) % 256 / 255, math.floor(robe / 65536) / 255 }
+    end
+    local highlight = { .52 + color[1] * .48, .52 + color[2] * .48, .52 + color[3] * .48 }
+    local pigment = { .22 + color[1] * .67, .22 + color[2] * .67, .22 + color[3] * .67 }
+    local own_top = fill_top - own_rows
+    -- Narrower raised insert and a light seam distinguish red robes from the
+    -- fixed warm reserve even when the two colors are otherwise similar.
+    rectangle(gui, 194, x + 2, own_top, 5, own_rows - 1, pigment, 1)
+    rectangle(gui, 195, x + 2, fill_top - 1, 5, 1, highlight, 1)
+end
+
+function M.render(gui, status, hidden, emergency_balance, emergency_capacity, shared_reserve, robe)
     -- Also reset on idle/hidden frames: old text and images must disappear.
     GuiStartFrame(gui)
     if hidden then return end
     local w, h = GuiGetScreenDimensions(gui)
-    render_gauge(gui, w, h, emergency_balance, emergency_capacity)
+    if emergency_capacity == 100 then
+        render_shared_gauge(gui, w, h, shared_reserve, emergency_balance, robe)
+    else
+        render_gauge(gui, w, h, emergency_balance, emergency_capacity)
+    end
     local box = M.layout(gui, status, w, h)
     if not box then return end
     local alpha = M.opacity() -- local runtime preference; never part of host rules/save state

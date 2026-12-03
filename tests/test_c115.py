@@ -10,6 +10,7 @@ from test_coop_revival import Peers
 
 
 OPT_IN = """
+    fixture_legacy_er = true
     settings.emergency_lives = true
     local run = {kind='new', run='1111111111111111', rules='2222222222222222'}
     ctx.cap.run_session = { verified_identity = function() return run end }

@@ -143,6 +143,25 @@ pub fn emergency_event(captured_by_host: bool, mut words: std::str::SplitAsciiWh
     event("emergency-lives", &format!("transition={transition} role={role} tier={tier} quarter_units={balance}"));
 }
 
+/// The shared economy uses points, and only emits bounded local transition data.
+pub fn shared_er_event(captured_by_host: bool, mut words: std::str::SplitAsciiWhitespace<'_>) {
+    let (Some(transition), Some(role @ ("host" | "guest")), Some(tier), Some(personal), Some(shared), None) =
+        (words.next(), words.next(), words.next(), words.next(), words.next(), words.next()) else { return; };
+    if !matches!(transition, "heart-captured" | "heart-queued" | "heart-credit" | "heart-duplicate"
+        | "heart-cap" | "heart-not-eligible" | "heart-ack" | "orb-queued" | "orb-credit"
+        | "orb-duplicate" | "orb-cap" | "pickup-ack" | "mountain-credit" | "mountain-floor-met"
+        | "pin" | "wait" | "complete" | "cancel") {
+        return;
+    }
+    let (Ok(tier), Ok(personal), Ok(shared)) = (tier.parse::<u8>(), personal.parse::<i8>(), shared.parse::<u8>())
+        else { return; };
+    if !matches!(tier, 0 | 2..=4) || !(-1..=8).contains(&personal) || shared > 100
+        || (!captured_by_host && role != "guest") {
+        return;
+    }
+    event("shared-er", &format!("transition={transition} role={role} tier={tier} personal={personal} shared={shared}"));
+}
+
 pub fn failure(stage: &str, message: &str) {
     event(stage, message);
     let Some(Some(lock)) = LOG.get() else { return; };

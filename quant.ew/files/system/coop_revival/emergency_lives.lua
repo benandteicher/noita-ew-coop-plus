@@ -162,14 +162,24 @@ function M.update(view, pin, submit, cancel, cancel_pending, progress)
     local x = math.floor(mid - size / 2)
     local lower = y + slot_size + 4
     local pad = not ModSettingGet("quant.ew.no_gamepad") and GameGetIsGamepadConnected()
-    local short = offer.price - view.balance
+    local funding = view.funding and view.funding(offer.price)
+    if view.funding and not funding then
+        label_at(mid, y, "Waiting for balance confirmation.", .9)
+        return
+    end
+    local short = funding and funding.shortage or offer.price - view.balance
     local step = view.pending and #pattern + 1 or attempt and attempt.step or 1
     local alpha = (attempt or view.pending) and 1 or .82
     local clicked = draw_slots(pattern, step, x, y, alpha, short <= 0 and not view.pending)
-    label_at(mid, y - 12, "Near " .. short_name(name) .. "   Cost " .. patterns.charges(offer.price)
-        .. "   Balance " .. patterns.charges(view.balance), alpha)
-    local status = view.pending and "Waiting for safe ground"
-        or (short > 0 and ("Need " .. patterns.charges(short) .. " more"))
+    if funding then
+        label_at(mid, y - 23, "Near " .. short_name(name) .. "   Cost " .. offer.price, alpha)
+        label_at(mid, y - 12, "Own " .. funding.personal .. " + Shared " .. funding.shared, alpha)
+    else
+        label_at(mid, y - 12, "Near " .. short_name(name) .. "   Cost " .. patterns.charges(offer.price)
+            .. "   Balance " .. patterns.charges(view.balance), alpha)
+    end
+    local status = (short > 0 and ("Need " .. (funding and tostring(short) or patterns.charges(short)) .. " more"))
+        or (view.pending and "Waiting for safe ground")
         or (attempt and now < attempt.retry and "Wrong direction. Try again shortly.")
         or (pad and "Arrows, WASD, D-pad or click" or "Arrows, WASD or click")
     label_at(mid, lower, status, alpha)
@@ -200,7 +210,10 @@ function M.update(view, pin, submit, cancel, cancel_pending, progress)
             offer, name = prior.offer, prior.name
             pattern = patterns.get(offer.tier, offer.code)
         end
-        if view.balance < offer.price then neutral = false; return end
+        if view.funding then
+            local shown_funding = view.funding(offer.price)
+            if not shown_funding or shown_funding.shortage > 0 then neutral = false; return end
+        elseif view.balance < offer.price then neutral = false; return end
         if pressed ~= pattern[1] then return end
         attempt = { offer = offer, name = name, death = view.death, step = 2, retry = 0, active = now, release = cancel }
         ctx.coop_emergency_input_block = true

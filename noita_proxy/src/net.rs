@@ -1788,6 +1788,9 @@ impl NetManager {
             Some("coopplus_emergency_event") if state.local_world_ready => {
                 crate::startup_diagnostics::emergency_event(self.is_host(), msg);
             }
+            Some("coopplus_shared_er_event") if state.local_world_ready => {
+                crate::startup_diagnostics::shared_er_event(self.is_host(), msg);
+            }
             Some("coopplus_world_receipt")=>{
                 let text=msg.collect::<Vec<_>>().join(" ");
                 if let Err(error)=self.accept_world_receipt(&text,state,sendm) {
