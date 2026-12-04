@@ -84,12 +84,12 @@ return function(trace)
     local draw = GuiText
     GuiText = function(gui, x, y, label, ...)
         local frame = GameGetFrameNum()
-        if label == "[Space]" and frame - last_offer > 30 then
+        if label == "[Space] " and frame - last_offer > 30 then
             last_offer = frame
-            trace("free-prompt-drawn", frame)
+            trace("free-prompt-drawn", frame, y)
         elseif type(label) == "string" and label:match("^Near .+ Cost ") and frame - last_paid > 30 then
             last_paid = frame
-            trace("paid-offer-drawn", frame, label:match("Cost (%d+)"))
+            trace("paid-offer-drawn", frame, label:match("Cost (%d+)"), y)
         end
         return draw(gui, x, y, label, ...)
     end

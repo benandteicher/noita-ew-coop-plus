@@ -1045,7 +1045,8 @@ function module.on_world_update()
     local focused = focus()
     return_ui.input(focused)
     if emergency.can_interact(focused) then
-        emergency.update(emergency_view(), quotes.pin, submit_emergency, quotes.cancel, cancel_emergency, quotes.progress)
+        emergency.update(emergency_view(), quotes.pin, submit_emergency, quotes.cancel, cancel_emergency, quotes.progress,
+            return_ui.reserved_top())
     else emergency.suspend() end
 end
 

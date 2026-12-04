@@ -127,6 +127,16 @@ function M.confirm(focused,send)
         and GameHasFlagRun('ew_flag_notplayer_active')then send(q.death,q.id,q.run)
     else requested=false;armed=false;pressed_at=nil end
 end
+local function layout(g,h,spectator_top)
+    local _,th=GuiGetTextDimensions(g,'Ag');th=math.max(8,th)
+    return (spectator_top or h-44)-12-(th*2+4),th
+end
+function M.reserved_top()
+    if not (status or view) then return end
+    local _,h=GuiGetScreenDimensions(gui)
+    local y=layout(gui,h,ctx.coop_spectator_top)
+    if y>=60 then return y-1 end
+end
 local function fit(g,text,width)
     text=tostring(text or'Teammate'):gsub('[%c]',' ')
     if GuiGetTextDimensions(g,text)<=width then return text end
@@ -141,8 +151,7 @@ local function text(g,x,y,label,color,a)
     GuiColorSetForNextWidget(g,color[1],color[2],color[3],a);GuiText(g,x,y,label)
 end
 function M.draw(g,v,o)
-    local _,th=GuiGetTextDimensions(g,'Ag');th=math.max(8,th)
-    local y=(o.spectator_top or o.h-44)-12-(th*2+4)
+    local y,th=layout(g,o.h,o.spectator_top)
     if y<60 then return end
     local primary=v.pending and(o.now-(v.pressed or o.now)>=45 and'Waiting for a safe place…'or'Returning…')or v.reason
     local binding=not primary and(o.binding or M.binding())or''

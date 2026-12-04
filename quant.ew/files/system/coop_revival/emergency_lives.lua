@@ -12,6 +12,7 @@ local directions = {
 local slot_size, slot_gap, arrow_inset = 22, 3, 6
 local retry_frames = 45
 local cancel_key = 64 -- F7
+local cancel_offset = 11
 local attempt, neutral, shown
 local gui
 
@@ -127,7 +128,7 @@ local function correct_sound()
     GamePlaySound("data/audio/Desktop/ui.bank", "ui/item_move_success", x, y)
 end
 
-function M.update(view, pin, submit, cancel, cancel_pending, progress)
+function M.update(view, pin, submit, cancel, cancel_pending, progress, return_top)
     if not view then M.clear(); return end
     local now = GameGetFrameNum()
     if attempt and (view.death ~= attempt.death or view.invalidated == attempt.offer.id
@@ -144,6 +145,12 @@ function M.update(view, pin, submit, cancel, cancel_pending, progress)
     local w, h = GuiGetScreenDimensions(gui)
     local mid = w / 2
     local y = math.floor(h * .63 - slot_size / 2)
+    if return_top then
+        -- Leave room for Cancel too, so tapping the first direction does not
+        -- move the strip or cover the free return prompt.
+        local _, line_height = GuiGetTextDimensions(gui, "Ag")
+        y = math.min(y, return_top - slot_size - 4 - cancel_offset - math.max(8, line_height) - 3)
+    end
     local prior = shown
     shown = nil
     if prior and (prior.death ~= view.death or now - prior.frame > 1 or prior.offer.id == view.invalidated) then
@@ -185,7 +192,7 @@ function M.update(view, pin, submit, cancel, cancel_pending, progress)
         or (attempt and now < attempt.retry and "Wrong direction. Try again shortly.")
         or (pad and "Arrows, WASD, D-pad or click" or "Arrows, WASD or click")
     label_at(mid, lower, status, alpha)
-    if (attempt or view.pending) and (label_at(mid, lower + 11, "Cancel [F7]", alpha, 948003)
+    if (attempt or view.pending) and (label_at(mid, lower + cancel_offset, "Cancel [F7]", alpha, 948003)
         or InputIsKeyJustDown(cancel_key)) then
         if view.pending then cancel_pending() end
         release()

@@ -276,6 +276,23 @@ class SharedWitnesses(unittest.TestCase):
 
 
 class SharedSettlement(unittest.TestCase):
+    def test_paid_controls_leave_space_for_the_free_mountain_prompt(self):
+        p = Peers(FRESH + OPTIONAL)
+        p.b.execute("""
+            local draw=GuiText
+            function GuiText(gui,x,y,text)
+                if text=='[Space] ' then free_y=y end
+                if text=='Arrows, WASD or click' then paid_y=y end
+                draw(gui,x,y,text)
+            end
+        """)
+        for width in (427,320):
+            with self.subTest(width=width):
+                p.b.globals().screen_w=width
+                p.tick(4)
+                separation=p.b.eval("free_y-paid_y")
+                self.assertGreater(separation, 11+8, "also reserve the paid cancel row")
+
     def test_mountain_space_wins_against_visible_or_in_flight_paid_offer(self):
         for race in (False, True):
             with self.subTest(delayed_paid_submit=race):

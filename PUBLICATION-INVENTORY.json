@@ -1388,8 +1388,8 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "74852988042a7f32ec1e80263f44dee705c894064190434cbf263ecdf266dd89",
-      "size": 61544
+      "sha256": "214c9cac937793ac7dfcaf4dbbd2229692f601e3b933e1720cc21271c0940ac6",
+      "size": 61583
     },
     "quant.ew/files/system/coop_revival/emergency/down.png": {
       "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
@@ -1436,8 +1436,8 @@
       "size": 4500
     },
     "quant.ew/files/system/coop_revival/emergency_lives.lua": {
-      "sha256": "b85efe64193cb55de693006e05ccbb21350c83764f84300845eb4661531a1e7a",
-      "size": 9645
+      "sha256": "a5902c2ce804eb67f9cf3e0c3b66ae4b6045d2746e5e6a0c2f8bb740e24364f9",
+      "size": 10023
     },
     "quant.ew/files/system/coop_revival/emergency_patterns.lua": {
       "sha256": "eca3fb3a7026db72ab44abdf3e513459d11fb91ca436fdc04a8d52670959cda4",
@@ -1476,8 +1476,8 @@
       "size": 410
     },
     "quant.ew/files/system/coop_revival/return_ui.lua": {
-      "sha256": "adbd620b7d70d665c72f513cc6d4ee68426caf7022eae58c0ea89b7dbfb09b48",
-      "size": 10453
+      "sha256": "7fb7e064bcd4905a218672f50335591d8b29f6133efe1b4e7280c8d0cdc0e366",
+      "size": 10748
     },
     "quant.ew/files/system/coop_revival/ritual/emitter.xml": {
       "sha256": "a9919cb61eb79d14be539e53663032d362be125fa6ef9f36e656a84917df305b",
@@ -3396,8 +3396,8 @@
       "size": 2693
     },
     "tests/native_mountain_revive.lua": {
-      "sha256": "54c095f1df570064d364f7c0f46b11dd1572fef5ee779db167d50e9e1261532c",
-      "size": 4151
+      "sha256": "1725c18203a0d18e52239541d5f99243527cbbe3bbcde64efb598e0592213bb5",
+      "size": 4158
     },
     "tests/requirements.txt": {
       "sha256": "770a5a275d9b042e6f1342a9e8d64c2294aa99b9e83d1038a2f5c26ea97dcd96",
@@ -3624,8 +3624,8 @@
       "size": 3991
     },
     "tests/test_shared_er.py": {
-      "sha256": "ba3257604d98cd00a4fd574107bf268166a04759b4088e8ca5f5836e659d5f1b",
-      "size": 18271
+      "sha256": "92bd192924d5b4a2712a177849617357e1b4a7ebc0ae23703bbd89c4313d71a7",
+      "size": 18955
     },
     "tests/test_shared_income.py": {
       "sha256": "bd6e90c1100754d47f946d4ab48cb77888ece7e4b999d9d2b73d973bc668890a",
