@@ -1456,8 +1456,8 @@
       "size": 368
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "c8e605fe8cfdbf1157c167974a63949e23d099c8f138ff5fb4a483cf9ab720ff",
-      "size": 11325
+      "sha256": "e9f8809add8e9be4a192edd456eb26364cf328e61b1356010ae143cb39e30d80",
+      "size": 11509
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
       "sha256": "609d6bac893402b40224b9ff9b47bd550403282aa073b15403879bee9799cae7",

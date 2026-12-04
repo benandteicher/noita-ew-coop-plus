@@ -136,6 +136,9 @@ local function render_shared_readout(gui, x, bottom, reserve, own, color)
     local separator_x = left + shared_w + gap
     local separator_y = text_y + (height - separator_h) / 2
     local personal_x = separator_x + separator_w + gap
+    -- The stock 1x HUD drops half-pixel rectangles. Keep the text spacing
+    -- and use one full HUD pixel for the separator at every scale.
+    local separator_draw_w = 1
 
     -- The same half-HUD-pixel shadow is one screen pixel at the preview scale.
     GuiZSet(gui, 9)
@@ -143,13 +146,13 @@ local function render_shared_readout(gui, x, bottom, reserve, own, color)
     GuiText(gui, left + .5, text_y + .5, shared, scale)
     GuiColorSetForNextWidget(gui, .055, .035, .033, 1)
     GuiText(gui, personal_x + .5, text_y + .5, personal, scale)
-    rectangle(gui, 250, separator_x + .5, separator_y + .5, separator_w, separator_h,
+    rectangle(gui, 250, separator_x + .5, separator_y + .5, separator_draw_w, separator_h,
         { .055, .035, .033 }, 1)
 
     GuiZSet(gui, 8)
     GuiColorSetForNextWidget(gui, .95, .92, .85, 1)
     GuiText(gui, left, text_y, shared, scale)
-    rectangle(gui, 251, separator_x, separator_y, separator_w, separator_h, { .63, .52, .46 }, 1)
+    rectangle(gui, 251, separator_x, separator_y, separator_draw_w, separator_h, { .63, .52, .46 }, 1)
     GuiColorSetForNextWidget(gui, .65 + color[1] * .35, .65 + color[2] * .35, .65 + color[3] * .35, 1)
     GuiText(gui, personal_x, text_y, personal, scale)
 end
