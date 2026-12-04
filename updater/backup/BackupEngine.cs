@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -24,6 +25,64 @@ namespace CoopPlusBackup {
         public string recovery = "File copy verified; game Continue not tested by this program.";
         public Plan selection; public Entry[] files;
     }
+    internal sealed class BackupWork {
+        private const int CheckIntervalMs = 250;
+        private const int ProgressIntervalMs = 300;
+        private readonly Stopwatch elapsed = Stopwatch.StartNew();
+        private readonly CancellationToken cancellation;
+        private readonly Action checkStopped;
+        private readonly Action<string> status;
+        private long nextCheck, nextReport, bytes, totalBytes;
+        private int files, totalFiles;
+        private string phase;
+        internal readonly byte[] Buffer = new byte[128 * 1024];
+
+        internal BackupWork(CancellationToken cancellation, Action checkStopped, Action<string> status) {
+            this.cancellation = cancellation;
+            this.checkStopped = checkStopped;
+            this.status = status;
+        }
+        internal void Check() {
+            cancellation.ThrowIfCancellationRequested();
+            if (elapsed.ElapsedMilliseconds >= nextCheck) CheckNow();
+        }
+        internal void CheckNow() {
+            cancellation.ThrowIfCancellationRequested();
+            if (checkStopped != null) checkStopped();
+            nextCheck = elapsed.ElapsedMilliseconds + CheckIntervalMs;
+        }
+        internal void Begin(string name, IEnumerable<Entry> entries) {
+            CheckNow();
+            phase = name;
+            files = 0;
+            bytes = 0;
+            totalFiles = 0;
+            totalBytes = 0;
+            foreach (var entry in entries) {
+                if (entry == null || entry.absent || entry.directory) continue;
+                totalFiles++;
+                totalBytes = checked(totalBytes + entry.size);
+            }
+            Report();
+        }
+        internal void AddBytes(int count) {
+            bytes += count;
+            if (elapsed.ElapsedMilliseconds >= nextReport) Report();
+        }
+        internal void FileDone() {
+            files++;
+            if (elapsed.ElapsedMilliseconds >= nextReport) Report();
+        }
+        internal void End() {
+            CheckNow();
+            Report();
+        }
+        private void Report() {
+            if (status != null) status(String.Format(CultureInfo.InvariantCulture,
+                "Backup {0} — {1:N0}/{2:N0} files, {3:N0}/{4:N0} bytes", phase, files, totalFiles, bytes, totalBytes));
+            nextReport = elapsed.ElapsedMilliseconds + ProgressIntervalMs;
+        }
+    }
     public static class BackupEngine {
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
         // Injection is accessible only to a source-linked test harness, never command-line switches.
@@ -45,8 +104,16 @@ namespace CoopPlusBackup {
         }
         public static void NoLinks(string path) {
             for (string p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p)) {
-                if ((File.Exists(p) || Directory.Exists(p)) && (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked folders/files are not supported: " + p);
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(p); }
+                catch (FileNotFoundException) { continue; }
+                catch (DirectoryNotFoundException) { continue; }
+                RejectLink(p, attributes);
             }
+        }
+        internal static void RejectLink(string path, FileAttributes attributes) {
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Linked folders/files are not supported: " + path);
         }
         static string Text(string path) {
             NoLinks(path);
@@ -132,41 +199,79 @@ namespace CoopPlusBackup {
                     throw new IOException("Save & Quit Noita, then close every proxy and Co-op+ launcher before backing up. Still running: " + name + ". Nothing was stopped.");
             }
         }
-        static void Cancel(CancellationToken token) { token.ThrowIfCancellationRequested(); }
         static void Tick(string point) { if (Fault!=null) Fault(point); }
-        static Entry Inspect(string logical,string file,bool directory,CancellationToken token) {
-            Cancel(token); NoLinks(file);
-            if (directory) return new Entry {path=logical,directory=true};
-            var before=new FileInfo(file); long length=before.Length, modified=before.LastWriteTimeUtc.Ticks;
-            string hash;
-            using (var f=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)) using (var sha=SHA256.Create()) {
-                var block=new byte[1024*1024]; int n;
-                while((n=f.Read(block,0,block.Length))>0) { Cancel(token); sha.TransformBlock(block,0,n,null,0); }
-                sha.TransformFinalBlock(new byte[0],0,0); hash=BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
+        private static readonly byte[] EndOfHash = new byte[0];
+        internal static string HashFile(string file, BackupWork work) {
+            using (var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var sha = SHA256.Create()) {
+                byte[] block = work.Buffer;
+                int count;
+                while ((count = input.Read(block, 0, block.Length)) > 0) {
+                    work.Check();
+                    sha.TransformBlock(block, 0, count, null, 0);
+                    work.AddBytes(count);
+                }
+                sha.TransformFinalBlock(EndOfHash, 0, 0);
+                return BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant();
             }
-            var after=new FileInfo(file);
-            if (after.Length!=length || after.LastWriteTimeUtc.Ticks!=modified) throw new IOException("Source changed while reading: " + file);
-            return new Entry {path=logical,size=length,modifiedUtc=modified,sha256=hash};
         }
-        static void Walk(string physical,string logical,List<Entry> result,CancellationToken token,Action<string> status) {
-            NoLinks(physical); Cancel(token); result.Add(Inspect(logical,physical,true,token));
-            foreach (string sub in Directory.GetDirectories(physical).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)) Walk(sub,logical+"/"+Path.GetFileName(sub),result,token,status);
-            foreach (string file in Directory.GetFiles(physical).OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)) { status("Checking " + logical+"/"+Path.GetFileName(file)); result.Add(Inspect(logical+"/"+Path.GetFileName(file),file,false,token)); }
+        static Entry Describe(string logical, FileInfo file) {
+            return new Entry { path = logical, size = file.Length, modifiedUtc = file.LastWriteTimeUtc.Ticks };
         }
-        static List<Entry> Inventory(Plan plan,CancellationToken token,Action<string> status) {
-            var entries=new List<Entry>();
-            foreach(var s in plan.sources) {
-                BusyCheck();
-                if(s.directory) Walk(s.path,s.name,entries,token,status); else entries.Add(Inspect(s.name,s.path,false,token));
+        static void Walk(string physical, string logical, List<Entry> result, BackupWork work) {
+            work.Check();
+            NoLinks(physical);
+            result.Add(new Entry { path = logical, directory = true });
+            foreach (var child in new DirectoryInfo(physical).EnumerateFileSystemInfos()) {
+                work.Check();
+                RejectLink(child.FullName, child.Attributes);
+                string name = logical + "/" + child.Name;
+                var file = child as FileInfo;
+                if (file == null) Walk(child.FullName, name, result, work);
+                else result.Add(Describe(name, file));
             }
-            foreach(var s in plan.absentSources) {
-                BusyCheck();Cancel(token);NoLinks(s.path);
-                if(File.Exists(s.path) || Directory.Exists(s.path))throw new IOException("Source absence changed during backup: "+s.path);
-                entries.Add(new Entry {path=s.name,directory=s.directory,absent=true});
-            }
-            if(entries.Select(e=>e.path).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=entries.Count) throw new IOException("Backup source paths collide.");
-            return entries.OrderBy(e=>e.path,StringComparer.OrdinalIgnoreCase).ToList();
         }
+        static List<Entry> Inventory(Plan plan, string copyRoot, BackupWork work, string phase) {
+            work.CheckNow();
+            var entries = new List<Entry>();
+            foreach (var source in plan.sources) {
+                string path = copyRoot == null ? source.path : CopiedPath(copyRoot, source.name);
+                if (source.directory) Walk(path, source.name, entries, work);
+                else {
+                    NoLinks(path);
+                    entries.Add(Describe(source.name, new FileInfo(path)));
+                }
+            }
+            foreach (var source in plan.absentSources) {
+                work.Check();
+                string path = copyRoot == null ? source.path : CopiedPath(copyRoot, source.name);
+                NoLinks(path);
+                if (File.Exists(path) || Directory.Exists(path))
+                    throw new IOException("Recorded source absence changed during backup: " + source.name);
+                entries.Add(new Entry { path = source.name, directory = source.directory, absent = true });
+            }
+            if (entries.Select(e=>e.path).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=entries.Count)
+                throw new IOException("Backup source paths collide.");
+            var ordered = entries.OrderBy(e=>e.path,StringComparer.OrdinalIgnoreCase).ToList();
+            work.Begin(phase, ordered);
+            foreach (var entry in ordered) {
+                work.Check();
+                if (entry.directory || entry.absent) continue;
+                string path = copyRoot == null ? Physical(plan,entry) : CopiedPath(copyRoot,entry.path);
+                NoLinks(path);
+                var before = new FileInfo(path);
+                if (before.Length != entry.size || before.LastWriteTimeUtc.Ticks != entry.modifiedUtc)
+                    throw new IOException("Source changed before reading: " + path);
+                entry.sha256 = HashFile(path, work);
+                var after = new FileInfo(path);
+                if (after.Length != entry.size || after.LastWriteTimeUtc.Ticks != entry.modifiedUtc)
+                    throw new IOException("Source changed while reading: " + path);
+                work.FileDone();
+            }
+            work.End();
+            return ordered;
+        }
+        static string CopiedPath(string root, string relative) { return Path.Combine(root,relative.Replace('/',Path.DirectorySeparatorChar)); }
         static bool Same(List<Entry> a,List<Entry> b,bool times) {
             if(a.Count!=b.Count)return false;
             for(int i=0;i<a.Count;i++)if(a[i].path!=b[i].path || a[i].directory!=b[i].directory || a[i].absent!=b[i].absent || a[i].size!=b[i].size || a[i].sha256!=b[i].sha256 || times && a[i].modifiedUtc!=b[i].modifiedUtc)return false;
@@ -193,57 +298,69 @@ namespace CoopPlusBackup {
         // Launcher integration supplies its effective, validated paths directly. The
         // copy, hash, source-stability and atomic-completion engine is shared with 0.1.2.
         public static string RunSelected(Func<Plan> select,string destination,CancellationToken token,Action<string> status) {
-            BusyCheck(); Cancel(token);
+            // Checking all Windows process identities for every tiny save file
+            // dominates copying. Check at phase boundaries and during each scan,
+            // with a short interval between process snapshots. Hashes and the
+            // final source comparison still cover every file.
+            var work = new BackupWork(token, BusyCheck, status);
+            work.CheckNow();
             destination=Canon(destination);
             Plan plan=select(); ValidateDestination(plan,destination);
-            var baseline=Inventory(plan,token,status); Tick("inventoried");
+            if (status != null) status("Backup listing source files");
+            var baseline=Inventory(plan,null,work,"scanning sources");
+            Tick("inventoried");
             long total=baseline.Sum(e=>e.size), required=checked(total+Math.Max(64L*1024*1024,total/20));
             if(FreeBytes(destination)<required)throw new IOException("Not enough free space. Need " + (required/1024/1024+1) + " MB including a safety margin.");
-            Cancel(token); BusyCheck(); NoLinks(destination); Directory.CreateDirectory(destination);
+            work.CheckNow(); NoLinks(destination); Directory.CreateDirectory(destination);
             string id=DateTime.Now.ToString("yyyy-MM-dd_HHmmss")+"-"+Guid.NewGuid().ToString("N");
             string stage=Path.Combine(destination,".incomplete-"+id), finished=Path.Combine(destination,"CoopPlus-"+id);
             if(Directory.Exists(stage) || File.Exists(stage) || Directory.Exists(finished) || File.Exists(finished)) throw new IOException("Unique backup name already exists. Retry to allocate another name.");
             Directory.CreateDirectory(stage); string data=Path.Combine(stage,"data"); Directory.CreateDirectory(data);
             try {
-                long copied=0; var progressTimer=Stopwatch.StartNew();
-                foreach(var e in baseline) {
-                    Cancel(token); BusyCheck(); string target=Path.Combine(data,e.path.Replace('/',Path.DirectorySeparatorChar)); NoLinks(target);
-                    if(e.absent)continue;
-                    if(e.directory) { Directory.CreateDirectory(target); continue; }
+                work.Begin("copying", baseline);
+                foreach (var entry in baseline) {
+                    work.Check();
+                    string target = CopiedPath(data, entry.path);
+                    NoLinks(target);
+                    if (entry.absent) continue;
+                    if (entry.directory) { Directory.CreateDirectory(target); continue; }
+
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    status("Copying " + (total==0?100:copied*100/total) + "% — " + e.path);
-                    using(var input=new FileStream(Physical(plan,e),FileMode.Open,FileAccess.Read,FileShare.Read))
-                    using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
-                        byte[] buffer=new byte[1024*1024]; int n;
-                        while((n=input.Read(buffer,0,buffer.Length))>0) {
-                            Cancel(token); output.Write(buffer,0,n); copied+=n; Tick("copy-chunk");
-                            if(progressTimer.ElapsedMilliseconds>=250) { status("Copying "+(total==0?100:copied*100/total)+"% — "+(copied/1024/1024)+" of "+(total/1024/1024)+" MB");progressTimer.Restart(); }
+                    string source = Physical(plan, entry);
+                    NoLinks(source);
+                    using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                        byte[] buffer = work.Buffer;
+                        int count;
+                        while ((count = input.Read(buffer, 0, buffer.Length)) > 0) {
+                            work.Check();
+                            output.Write(buffer, 0, count);
+                            work.AddBytes(count);
+                            Tick("copy-chunk");
                         }
                         output.Flush(true);
                     }
-                    File.SetLastWriteTimeUtc(target,new DateTime(e.modifiedUtc,DateTimeKind.Utc)); Tick("copied-file");
+                    File.SetLastWriteTimeUtc(target, new DateTime(entry.modifiedUtc, DateTimeKind.Utc));
+                    work.FileDone();
+                    Tick("copied-file");
                 }
-                Tick("copied"); status("Verifying copied files…");
-                var copiedEntries=new List<Entry>();
-                foreach(var s in plan.sources) {
-                    string target=Path.Combine(data,s.name.Replace('/',Path.DirectorySeparatorChar));
-                    if(s.directory)Walk(target,s.name,copiedEntries,token,status);else copiedEntries.Add(Inspect(s.name,target,false,token));
-                }
-                foreach(var s in plan.absentSources) {
-                    string target=Path.Combine(data,s.name.Replace('/',Path.DirectorySeparatorChar));NoLinks(target);
-                    if(File.Exists(target) || Directory.Exists(target))throw new IOException("An absent source was fabricated in the copied payload: "+s.name);
-                    copiedEntries.Add(new Entry {path=s.name,directory=s.directory,absent=true});
-                }
-                copiedEntries=copiedEntries.OrderBy(e=>e.path,StringComparer.OrdinalIgnoreCase).ToList();
-                if(!Same(baseline,copiedEntries,false))throw new IOException("Copied inventory/hash verification failed. This is not a completed backup.");
-                status("Checking sources stayed unchanged…");
-                if(!Same(baseline,Inventory(select(),token,status),true))throw new IOException("Sources changed during backup. Close Noita/proxies and retry. This copy is incomplete.");
-                BusyCheck(); Cancel(token); Tick("verified");
+                work.End();
+                Tick("copied");
+                var copiedEntries = Inventory(plan, data, work, "verifying copy");
+                if (!Same(baseline, copiedEntries, false))
+                    throw new IOException("Copied inventory/hash verification failed. This is not a completed backup.");
+                if (!Same(baseline, Inventory(select(), null, work, "rechecking sources"), true))
+                    throw new IOException("Sources changed during backup. Close Noita/proxies and retry. This copy is incomplete.");
+                work.CheckNow();
+                Tick("verified");
                 var manifest=new Manifest {createdUtc=DateTime.UtcNow.ToString("o"),verification="Inventory, SHA-256 and source stability verified",selection=plan,files=baseline.ToArray()};
                 File.WriteAllText(Path.Combine(stage,"backup.json"),Json.Serialize(manifest),new UTF8Encoding(false));
                 File.WriteAllText(Path.Combine(stage,"RESTORE.txt"),RestoreText(plan),new UTF8Encoding(false));
-                Cancel(token); BusyCheck(); NoLinks(destination);
-                Directory.Move(stage,finished); status("Verified backup complete."); return finished;
+                work.CheckNow();
+                NoLinks(destination);
+                Directory.Move(stage,finished);
+                if (status != null) status("Verified backup complete.");
+                return finished;
             } catch(Exception e) {
                 // Retain incomplete work without touching any earlier completed backup.
                 try { File.WriteAllText(Path.Combine(stage,"INCOMPLETE.txt"),"NOT A VERIFIED BACKUP\r\n"+e.Message+"\r\nRetry after resolving the error. Earlier backups were not changed.",new UTF8Encoding(false)); } catch { }

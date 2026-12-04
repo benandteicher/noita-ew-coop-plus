@@ -377,7 +377,8 @@ namespace CoopPlus {
             VerifyInitializationInputs(proof);CheckStopped(root);proof.phase="launch-attempted";WriteFirstUse(root,proof);
             Status("First-use preferences initialized after verified backup. The real proxy will create its own state; first-use eligibility will not be reissued.");return backup;
         }
-        internal static void VerifyCompleted(string directory, string manifestSha256, string restoreSha256) {
+        internal static void VerifyCompleted(string directory, string manifestSha256, string restoreSha256, BackupWork work = null) {
+            if (work == null) work = new BackupWork(CancellationToken.None, null, null);
             BackupEngine.NoLinks(directory);
             string path = Path.Combine(directory,"backup.json"); BackupEngine.NoLinks(path);
             if (!File.Exists(path) || !String.Equals(Engine.Sha256(path),manifestSha256,StringComparison.OrdinalIgnoreCase))
@@ -391,7 +392,10 @@ namespace CoopPlus {
             var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string data = Path.Combine(directory,"data"), prefix=Path.GetFullPath(data).TrimEnd('\\')+"\\";
+            if (manifest.files.Any(f=>f==null || f.size<0)) throw new IOException("Invalid backup manifest entry.");
+            work.Begin("verifying existing backup", manifest.files);
             foreach (var f in manifest.files) {
+                work.Check();
                 if (f == null || String.IsNullOrEmpty(f.path) || f.path.Contains("\\") || f.path.Contains(":") || f.path.Split('/').Any(x=>x=="" || x=="." || x=="..")) throw new IOException("Unsafe backup manifest path.");
                 string target=Path.GetFullPath(Path.Combine(data,f.path.Replace('/',Path.DirectorySeparatorChar)));
                 if (!target.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) || !seen.Add(target)) throw new IOException("Unsafe or duplicate backup path.");
@@ -399,19 +403,24 @@ namespace CoopPlus {
                 if(f.absent) {if(File.Exists(target) || Directory.Exists(target))throw new IOException("Backup fabricated a recorded source absence: "+target);continue;}
                 expected.Add(target);
                 if (f.directory) { if(!Directory.Exists(target))throw new IOException("Backup directory is missing: "+target); }
-                else if (!File.Exists(target) || new FileInfo(target).Length!=f.size || !String.Equals(Engine.Sha256(target),f.sha256,StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Automatic backup copy verification failed. Nothing was launched: "+target);
+                else {
+                    if (!File.Exists(target) || new FileInfo(target).Length!=f.size || !String.Equals(BackupEngine.HashFile(target,work),f.sha256,StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Automatic backup copy verification failed. Nothing was launched: "+target);
+                    work.FileDone();
+                }
             }
             var allowed=new HashSet<string>(expected,StringComparer.OrdinalIgnoreCase) {Path.GetFullPath(directory),Path.GetFullPath(data),Path.GetFullPath(path),Path.GetFullPath(Path.Combine(directory,"RESTORE.txt"))};
             foreach(string target in expected) for(string parent=Path.GetDirectoryName(target);parent!=null && parent.StartsWith(prefix,StringComparison.OrdinalIgnoreCase);parent=Path.GetDirectoryName(parent))allowed.Add(parent);
-            VerifyOnlyExpected(directory,allowed);
+            VerifyOnlyExpected(directory,allowed,work);
+            work.End();
         }
-        private static void VerifyOnlyExpected(string directory,HashSet<string> allowed) {
+        private static void VerifyOnlyExpected(string directory,HashSet<string> allowed,BackupWork work) {
             BackupEngine.NoLinks(directory);
-            foreach(string entry in Directory.GetFileSystemEntries(directory)) {
-                BackupEngine.NoLinks(entry);
-                if(!allowed.Contains(Path.GetFullPath(entry)))throw new IOException("Unexpected entry in automatic backup: "+entry);
-                if(Directory.Exists(entry))VerifyOnlyExpected(entry,allowed);
+            foreach(var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos()) {
+                work.Check();
+                BackupEngine.RejectLink(entry.FullName,entry.Attributes);
+                if(!allowed.Contains(entry.FullName))throw new IOException("Unexpected entry in automatic backup: "+entry.FullName);
+                if(entry is DirectoryInfo)VerifyOnlyExpected(entry.FullName,allowed,work);
             }
         }
         internal static string Ensure(string root, string game, string[] args) {
@@ -424,6 +433,7 @@ namespace CoopPlus {
             string key=SelectionKey(plan)+"-"+HashText(BackupEngine.Canon(destination).ToUpperInvariant()).Substring(0,12);
             string receipts=Path.Combine(root,"automatic-backup-receipts"), receiptPath=Path.Combine(receipts,"build-"+installed.build+"-"+key+".json");
             Program.Guard(receiptPath);
+            var verification=new BackupWork(CancellationToken.None,()=>CheckStopped(root),Status);
             var first=ReadFirstUse(root);
             if(first!=null && first.phase=="initializing" && !File.Exists(receiptPath))throw new IOException("Interrupted first-use initialization is missing its original backup receipt; no initialization was reissued.");
             if (File.Exists(receiptPath)) {
@@ -432,13 +442,13 @@ namespace CoopPlus {
                     throw new IOException("Automatic backup receipt does not match this release and selected paths. Nothing was launched.");
                 string completed=BackupEngine.Canon(receipt.directory);
                 if (!BackupEngine.Within(completed,BackupEngine.Canon(destination))) throw new IOException("Automatic backup receipt points outside the configured backup location.");
-                VerifyCompleted(completed,receipt.manifestSha256,receipt.restoreSha256); CheckStopped(root);
+                VerifyCompleted(completed,receipt.manifestSha256,receipt.restoreSha256,verification); CheckStopped(root);
                 return completed;
             }
             Status("Protecting Noita profile, proxy state and settings before first launch of build " + installed.build + "...");
             // The standalone engine normally refuses all launchers. Here the
-            // current owning updater/bootstrap are expected; game/proxy refusal
-            // still runs before inventory, each source/file and completion.
+            // current owning updater/bootstrap are expected. The shared engine
+            // checks for other processes throughout the copy and before completion.
             var previousBusy=BackupEngine.BusyCheck;
             string completedBackup;
             try {
@@ -446,7 +456,7 @@ namespace CoopPlus {
                 completedBackup=BackupEngine.RunSelected(()=>Select(root,game,args),destination,CancellationToken.None,Status);
             } finally { BackupEngine.BusyCheck=previousBusy; }
             string manifest=Path.Combine(completedBackup,"backup.json");
-            string manifestHash=Engine.Sha256(manifest),restoreHash=Engine.Sha256(Path.Combine(completedBackup,"RESTORE.txt")); VerifyCompleted(completedBackup,manifestHash,restoreHash); CheckStopped(root);
+            string manifestHash=Engine.Sha256(manifest),restoreHash=Engine.Sha256(Path.Combine(completedBackup,"RESTORE.txt")); VerifyCompleted(completedBackup,manifestHash,restoreHash,verification); CheckStopped(root);
             Directory.CreateDirectory(receipts); Program.Guard(receiptPath);
             string temp=receiptPath+".new-"+Guid.NewGuid().ToString("N");
             try {

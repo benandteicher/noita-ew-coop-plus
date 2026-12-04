@@ -3,6 +3,7 @@
 local M = { VERSION = 4, START = 64, CAPACITY = 100, PERSONAL_CAPACITY = 8 }
 local prices = { [2] = 32, [3] = 40, [4] = 48 }
 local milestones = { mines = true, coal_pits = true, snowy_depths = true }
+local mountain_floor = 32
 
 local function units(value, cap)
     return type(value) == "number" and value >= 0 and value <= cap and value % 1 == 0
@@ -79,7 +80,15 @@ function M.credit_orb(state, peer, key)
 end
 
 function M.credit_mountain(state, peer, key)
-    if milestones[key] then return record(state, "mountains", key, peer, 32) end
+    if milestones[key] then return record(state, "mountains", key, peer, mountain_floor) end
+end
+
+function M.mountain_notice(key, before, after)
+    if not milestones[key] or not units(before, M.CAPACITY) or after ~= math.max(before, mountain_floor) then return end
+    if after > before then
+        return ("Holy Mountain +%d shared ER (%d to %d)"):format(after - before, before, after)
+    end
+    return ("Holy Mountain floor already met (%d shared ER, minimum %d)"):format(after, mountain_floor)
 end
 
 function M.funding(state, peer, price)

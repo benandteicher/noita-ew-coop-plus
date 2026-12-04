@@ -4,6 +4,7 @@ import unittest
 import test_coop_revival as protocols
 from test_coop_revival import Peers
 from test_c115 import PICKUP
+from test_recovery_income_v18 import OPTIONAL
 
 
 FRESH = """
@@ -234,8 +235,108 @@ class SharedWitnesses(unittest.TestCase):
         p.tick(2)
         self.assertEqual(p.state(".emergency_shared_receipts.mountains.coal_pits.units"), 0)
 
+    def test_mountain_notice_is_one_host_result_for_both_peers(self):
+        p = Peers(FRESH + LIVING + """
+            mountain_notices={}
+            function GamePrint(text) table.insert(mountain_notices,text) end
+        """)
+        p.a.execute("""
+            local s=decode(globals.ew_coop_run_v1)
+            s.emergency_shared=16
+            receive('A','snapshot',encode({s}))
+        """)
+        p.tick(1)
+        for dest in (1100, 1800, 1100, 2700, 3000, 2700):
+            p.a.execute(f"entities[100].x=100; entities[100].y={dest}")
+            p.tick(2)
+        p.a.execute("coop.on_should_send_updates()")
+        p.flush()
+        for peer in (p.a, p.b):
+            self.assertEqual(list(peer.globals().mountain_notices.values()), [
+                "Holy Mountain +16 shared ER (16 to 32)",
+                "Holy Mountain floor already met (32 shared ER, minimum 32)",
+            ])
+        self.assertEqual(p.state(".emergency_shared"), 32)
+        self.assertEqual(p.state(".emergency_shared_receipts.mountains.mines.units"), 16)
+        self.assertEqual(p.state(".emergency_shared_receipts.mountains.coal_pits.units"), 0)
+
+        visible = p.a.eval("globals.ew_coop_run_v1")
+        p.b.globals().baseline = visible
+        p.b.execute("""
+            local saved=decode(baseline)
+            local duplicate={run=saved.emergency_world.run,rules=saved.emergency_world.rules,
+                key='mines',before=16,after=32}
+            receive('A','snapshot',encode({saved,duplicate}))
+            duplicate.key='snowy_depths'
+            receive('B','snapshot',encode({saved,duplicate}))
+            duplicate.run='3333333333333333'
+            receive('A','snapshot',encode({saved,duplicate}))
+        """)
+        self.assertEqual(len(p.b.globals().mountain_notices), 2)
+
 
 class SharedSettlement(unittest.TestCase):
+    def test_mountain_space_wins_against_visible_or_in_flight_paid_offer(self):
+        for race in (False, True):
+            with self.subTest(delayed_paid_submit=race):
+                p = Peers(FRESH + OPTIONAL + """
+                    function InputIsKeyJustDown(key) return key == fixture_key end
+                    function InputIsKeyDown(key) return key == fixture_key end
+                """)
+                p.a.execute("""
+                    local s=decode(globals.ew_coop_run_v1)
+                    s.players.A.emergency_lives=8; s.players.B.emergency_lives=8
+                    receive('A','snapshot',encode({s}));coop.on_should_send_updates()
+                """)
+                p.flush()
+                tools = protocols.EmergencyLivesTests()
+                keys = tools.code(p, price=32)
+                paid = []
+
+                if race:
+                    def delay_submit(method, payload):
+                        queue = paid if method == "emergency_quote_submit" else p.q
+                        queue.append(("B", method, payload))
+
+                    p.b.globals().SEND = delay_submit
+                    for key in keys:
+                        tools.press(p, key)
+                        p.tick(1)
+                    self.assertEqual(len(paid), 1, "production quote must have actually submitted")
+                    self.assertIsNone(p.state(".players.B.pending"))
+
+                tools.press(p, 44)
+                p.tick(20)
+                self.assertEqual(p.b.eval("calls.deserialize"), 1)
+                if race:
+                    p.q.extend(paid)
+                    p.flush()
+                    p.tick(30)
+                self.assertEqual(p.state(".emergency_shared"), 64)
+                self.assertEqual(p.state(".players.A.emergency_lives"), 8)
+                self.assertEqual(p.state(".players.B.emergency_lives"), 8)
+                self.assertEqual(len(p.state(".emergency_shared_receipts.spends")), 0)
+                self.assertEqual(p.state(".players.B.returns['0:2']"), 1)
+                self.assertIsNone(p.state(".players.B.pending"))
+                self.assertEqual(p.b.eval("calls.deserialize"), 1)
+
+    def test_rebound_direction_stays_with_paid_entry(self):
+        p = Peers(FRESH + OPTIONAL + """
+            function InputIsKeyJustDown(key) return key == fixture_key end
+            function InputIsKeyDown(key) return key == fixture_key end
+        """)
+        tools = protocols.EmergencyLivesTests()
+        keys = tools.code(p, price=32)
+        p.b.globals().held_key = keys[1]
+        tools.press(p, keys[0])
+        p.b.execute("settings['quant.ew.rebind_mountain_return']=tostring(held_key)")
+        p.tick(2)
+        tools.press(p, keys[1])
+        p.tick(10)
+        self.assertIsNone(p.state(".players.B.pending"))
+        self.assertIsNone(p.b.eval("calls.deserialize"))
+        self.assertEqual(p.state(".emergency_shared"), 64)
+
     def test_contested_offer_waits_with_exact_debit_using_existing_placement(self):
         p = Peers(FRESH)
         tools = protocols.EmergencyLivesTests()

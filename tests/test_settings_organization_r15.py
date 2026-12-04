@@ -36,25 +36,30 @@ def leaves(lua):
 class SettingsTests(unittest.TestCase):
  def setUp(self):self.lua=loaded((ROOT/'quant.ew/settings.lua').read_text(encoding='utf-8'))
  def test_every_id_default_scope_type_and_control_contract_is_unchanged(self):
-  self.assertEqual(json.dumps(leaves(self.lua),sort_keys=True),
-                   json.dumps(json.loads(CONTRACT.read_text(encoding='utf-8')),sort_keys=True))
+  expected=json.loads(CONTRACT.read_text(encoding='utf-8'))
+  expected['coop_emergency_lives']={'id':'coop_emergency_lives','scope':0,'value_default':False}
+  self.assertEqual(leaves(self.lua),expected)
  def test_main_switches_and_ping_are_near_top_without_duplicate_ids(self):
   cats=self.lua.globals().mod_settings
-  self.assertEqual([x.id for _,x in cats[1].settings.items()],['coop_enabled','shared_income','coop_offer_return','shop_hover'])
-  self.assertEqual(cats[2].settings[1].id,'rebind_ping')
-  self.assertEqual(cats[3].category_id,'coop_revival')
-  self.assertEqual(cats[4].category_id,'coop_recovery_runtime')
+  self.assertEqual([x.id for _,x in cats[1].settings.items()],['coop_enabled','coop_emergency_lives','shared_income'])
+  self.assertEqual(cats[2].category_id,'coop_revival')
+  self.assertEqual(cats[3].category_id,'coop_recovery_runtime')
+  self.assertEqual(cats[4].settings[1].id,'rebind_ping')
   self.assertEqual(cats[5].category_id,'pingplus')
+  self.assertEqual(cats[6].category_id,'coop_presentation')
+  for index in (2,3,5,6): self.assertTrue(cats[index].foldable and cats[index]._folded)
  def test_host_and_local_scope_and_return_explanation_are_visible(self):
   cats=self.lua.globals().mod_settings
-  self.assertIn('HOST',cats[1].ui_name)
-  for _,x in cats[1].settings.items():self.assertIn('HOST,',x.ui_description)
-  self.assertEqual(cats[1].settings[2].ui_name,'Shared income with separate wallets')
-  self.assertIn("proxy's pooled/shared gold",cats[1].settings[2].ui_description)
-  self.assertIn('Portal-arrival recovery and later-death return are separate',cats[1].settings[3].ui_description)
-  self.assertIn('local',cats[2].ui_name)
-  self.assertIn('new run',cats[3].ui_name)
-  self.assertIn('current run',cats[4].ui_name)
+  self.assertEqual(cats[1].ui_name,'Host / New run')
+  self.assertEqual(cats[1].settings[3].ui_name,'Shared income with separate wallets')
+  self.assertIn('pooled/shared gold in the proxy',cats[1].settings[3].ui_description)
+  by_id={value.id:value for _,cat in cats.items() for _,value in cat.settings.items()}
+  self.assertIn('Recover eligible dead teammates',by_id['coop_mountain'].ui_description)
+  self.assertIn('Shared ER reserve replenishment has its own first-visit rule',by_id['coop_mountain'].ui_description)
+  self.assertIn('free revive',by_id['coop_offer_return'].ui_description)
+  self.assertIn('New run',cats[2].ui_name)
+  self.assertIn('Current run',cats[3].ui_name)
+  self.assertIn('Local',cats[4].ui_name)
  def test_build_and_update_do_not_write_stored_values_or_migrate(self):
   self.lua.execute('''
   current={['quant.ew.coop_enabled']=true,['quant.ew.coop_statue_percent']=47,['quant.ew.ping_sound']=false,['quant.ew.rebind_ping']='44'}

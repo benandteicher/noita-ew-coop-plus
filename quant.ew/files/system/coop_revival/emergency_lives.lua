@@ -11,6 +11,7 @@ local directions = {
 }
 local slot_size, slot_gap, arrow_inset = 22, 3, 6
 local retry_frames = 45
+local cancel_key = 64 -- F7
 local attempt, neutral, shown
 local gui
 
@@ -41,6 +42,7 @@ end
 
 function M.owns_key(key)
     if not ctx.coop_emergency_input_block then return false end
+    if key == cancel_key then return true end
     for _, direction in ipairs(directions) do
         if key == direction.key or key == direction.wasd then return true end
     end
@@ -184,7 +186,7 @@ function M.update(view, pin, submit, cancel, cancel_pending, progress)
         or (pad and "Arrows, WASD, D-pad or click" or "Arrows, WASD or click")
     label_at(mid, lower, status, alpha)
     if (attempt or view.pending) and (label_at(mid, lower + 11, "Cancel [F7]", alpha, 948003)
-        or InputIsKeyJustDown(64)) then
+        or InputIsKeyJustDown(cancel_key)) then
         if view.pending then cancel_pending() end
         release()
         neutral = false

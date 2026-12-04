@@ -100,47 +100,26 @@ local function build_settings()
     local settings = {
         {
             category_id = "coop_features",
-            ui_name = "Co-op+ main features (HOST)",
-            ui_description = "Host feature switches. New-run rules and current-run options are marked separately.",
+            ui_name = "Host / New run",
+            ui_description = "Choose these before starting a new run. Continue keeps the saved rules.",
             settings = {
                 { id = "coop_enabled", ui_name = "Enable Cooperative Revival", value_default = false,
-                    ui_description = "HOST, NEW RUN. Opt-in extension of Local Health / Alternate; saved-run rules stay locked.", scope = MOD_SETTING_SCOPE_NEW_GAME },
+                    ui_description = "Requires Local Health / Alternate in the proxy. Saved-run rules stay locked.", scope = MOD_SETTING_SCOPE_NEW_GAME },
+                { id = "coop_emergency_lives", ui_name = "Emergency Revive", value_default = false,
+                    ui_description = "Fresh opted-in runs start with 64 shared ER. Orbs and first visits to early Holy Mountains can replenish it. Eligible hearts fill your personal buffer.",
+                    scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "shared_income", ui_name = "Shared income with separate wallets",
-                    ui_description = "HOST, NEW RUN. Each supported nugget credits every connected teammate at 100%; purchases stay personal. Turn OFF the proxy's pooled/shared gold setting. Existing runs remain unchanged.",
+                    ui_description = "Supported gold nuggets credit each connected teammate in full. Purchases use personal wallets. Turn off pooled/shared gold in the proxy.",
                     value_default = false, scope = MOD_SETTING_SCOPE_NEW_GAME },
-                { id = "coop_offer_return", ui_name = "Offer Holy Mountain return", value_default = false,
-                    ui_description = "HOST, CURRENT RUN. Optional player-confirmed return after a later death in the preceding area. Requires Cooperative Revival and Mountain recovery. Portal-arrival recovery and later-death return are separate behaviors.",
-                    scope = MOD_SETTING_SCOPE_RUNTIME },
-                { id = "shop_hover", ui_name = "Shop spells hover until picked up (experimental)",
-                    value_default = false, scope = MOD_SETTING_SCOPE_RUNTIME,
-                    ui_description = "HOST, CURRENT RUN. New Holy Mountain spell stock stays suspended until claimed. Enabling affects future shops only. Disabling releases stock permanently. No terrain repair." },
-            },
-        },
-        {
-            category_id = "ping_controls",
-            ui_name = "Ping control (local)",
-            ui_description = "Your configured Ping binding also shares hovered inventory wands, removes your markers and hides teammate markers.",
-            settings = {
-                {
-                    id = "rebind_ping",
-                    ui_name = "Ping button",
-                    ui_description = "Local. Press over the world to ping; hover your marker to remove it or a teammate marker to hide it here. Inventory wand sharing stays hover-only. Default: middle mouse.",
-                    value_default = "42",
-                    ui_fn = ui_get_input,
-                    is_waiting_for_input = false,
-                    scope = MOD_SETTING_SCOPE_RUNTIME,
-                },
             },
         },
         {
             category_id = "coop_revival",
-            ui_name = "Revival rules (HOST, new run)",
-            ui_description = "Host rules, locked for each saved run. Cooperative Revival above requires Local Health / Alternate in the proxy. Both players need this build.",
+            ui_name = "Host / New run revival rules",
+            ui_description = "Statue, Holy Mountain and Kolmi rules lock when the host starts a run.",
+            foldable = true, _folded = true,
             settings = {
                 { id = "coop_statue", ui_name = "Held-statue revival", value_default = true, scope = MOD_SETTING_SCOPE_NEW_GAME },
-                { id = "coop_emergency_lives", ui_name = "Emergency Revive", value_default = false,
-                    ui_description = "New runs start with 64 shared points. Orbs and early Holy Mountains can restore the reserve. Eligible hearts add to your own small buffer. Existing runs keep their saved rules.",
-                    scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_seconds", ui_name = "Statue channel seconds", value_default = 5, value_min = 1, value_max = 120,
                     value_display_multiplier = 1, value_display_formatting = " $0 seconds", scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_allowance", ui_name = "Statue allowance per recipient", value_default = "unlimited",
@@ -148,7 +127,9 @@ local function build_settings()
                     scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_count", ui_name = "Allowed statue revivals (limited modes)", value_default = 3, value_min = 1, value_max = 100,
                     value_display_multiplier = 1, value_display_formatting = " $0", scope = MOD_SETTING_SCOPE_NEW_GAME },
-                { id = "coop_mountain", ui_name = "New Holy Mountain arrival revival", value_default = true, scope = MOD_SETTING_SCOPE_NEW_GAME },
+                { id = "coop_mountain", ui_name = "Holy Mountain arrival revival", value_default = true,
+                    ui_description = "Recover eligible dead teammates when a living player arrives at a new Holy Mountain. Shared ER reserve replenishment has its own first-visit rule.",
+                    scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_boss_unlimited", ui_name = "Unlimited statue allowance after Kolmi defeat", value_default = true,
                     scope = MOD_SETTING_SCOPE_NEW_GAME },
                 { id = "coop_boss_recover", ui_name = "Recover dead teammates once on Kolmi defeat", value_default = true,
@@ -157,8 +138,9 @@ local function build_settings()
         },
         {
             category_id = "coop_recovery_runtime",
-            ui_name = "Co-op+ recovery balance (HOST, current run)",
-            ui_description = "Host-authoritative. Applies to future reservations; pending recoveries keep their authorized health.",
+            ui_name = "Host / Current run recovery",
+            ui_description = "Applies to future recoveries. Pending recoveries keep the health already authorized.",
+            foldable = true, _folded = true,
             settings = {
                 { id = "coop_statue_percent", ui_name = "Statue revival health", value_default = 30,
                     value_min = 1, value_max = 100, value_display_multiplier = 1, value_display_formatting = " $0%",
@@ -170,7 +152,9 @@ local function build_settings()
                 { id = "coop_manual", ui_name = "Allow /revive emergency recovery", value_default = false,
                     ui_description = "Dead players may request their own recovery beside a living teammate. No statue allowance is spent.",
                     scope = MOD_SETTING_SCOPE_RUNTIME },
-
+                { id = "coop_offer_return", ui_name = "Offer Holy Mountain return", value_default = false,
+                    ui_description = "Offer a free revive at a previously reached Holy Mountain after an eligible later death. The player confirms the return. Requires Cooperative Revival and Mountain arrival revival.",
+                    scope = MOD_SETTING_SCOPE_RUNTIME },
                 { id = "coop_return_limit", ui_name = "Holy Mountain returns per player per stage", value_default = "1",
                     values = { { "1", "1" }, { "2", "2" }, { "3", "3" }, { "5", "5" }, { "unlimited", "Unlimited" } },
                     ui_description = "Host. Successful optional returns only; no statue charge. Usage survives Continue and parallel-world visits. Changing this limit never resets usage.",
@@ -178,9 +162,26 @@ local function build_settings()
             },
         },
         {
+            category_id = "ping_controls",
+            ui_name = "Local / Ping control",
+            ui_description = "Your Ping binding can also share a hovered wand, remove your markers and hide teammate markers.",
+            settings = {
+                {
+                    id = "rebind_ping",
+                    ui_name = "Ping button",
+                    ui_description = "Press over the world to ping. Hover your marker to remove it or a teammate marker to hide it here. You can share a wand by hovering over it. The default is middle mouse.",
+                    value_default = "42",
+                    ui_fn = ui_get_input,
+                    is_waiting_for_input = false,
+                    scope = MOD_SETTING_SCOPE_RUNTIME,
+                },
+            },
+        },
+        {
             category_id = "pingplus",
-            ui_name = "Ping+ preferences (local)",
+            ui_name = "Local / Ping+ preferences",
             ui_description = "Local presentation only. Each teammate keeps their own preferences.",
+            foldable = true, _folded = true,
             settings = {
                 {
                     id = "ping_life",
@@ -215,8 +216,9 @@ local function build_settings()
         },
         {
             category_id = "coop_presentation",
-            ui_name = "HUD and revival audio (local)",
+            ui_name = "Local / HUD and revival audio",
             ui_description = "Each player controls their own panel. Changes apply during the current run.",
+            foldable = true, _folded = true,
             settings = {
                 { id = "coop_marker_opacity", ui_name = "Teammate marker idle opacity", value_default = 50,
                     value_min = 0, value_max = 100, value_display_multiplier = 1, value_display_formatting = " $0%",
@@ -261,8 +263,9 @@ local function build_settings()
         },
         {
             category_id = "keybinds",
-            ui_name = "Other controls (local)",
+            ui_name = "Local / Other controls",
             ui_description = "Your return, spectator, voice and chat controls. Ping is near the top.",
+            foldable = true, _folded = true,
             settings = {
                 { id = "rebind_mountain_return", ui_name = "Confirm Holy Mountain return", value_default = "44",
                     ui_description = "Local dedicated confirmation. Release, then press when an offer is available.",
@@ -398,8 +401,9 @@ local function build_settings()
         },
         {
             category_id = "misc",
-            ui_name = "Other EW settings",
-            ui_description = "Existing EW gameplay, synchronization and diagnostic options.",
+            ui_name = "Other Entangled Worlds gameplay",
+            ui_description = "Existing Entangled Worlds gameplay settings.",
+            foldable = true, _folded = true,
             settings = {
                 {
                     id = "revive_on_drop",
@@ -408,6 +412,51 @@ local function build_settings()
                     value_default = false,
                     scope = MOD_SETTING_SCOPE_RUNTIME,
                 },
+                {
+                    id = "text_range",
+                    ui_name = "text chat range",
+                    ui_description = "range in pixels for text chat, 0 for disabled",
+                    value_default = "0",
+                    scope = MOD_SETTING_SCOPE_RUNTIME,
+                },
+                {
+                    id = "tetherrange",
+                    ui_name = "tether range",
+                    ui_description = "radius in pixels, 0 for disabled",
+                    value_default = "0",
+                    scope = MOD_SETTING_SCOPE_RUNTIME,
+                },
+                {
+                    id = "disable_shield",
+                    ui_name = "disable shield on death",
+                    ui_description = "bool",
+                    value_default = false,
+                    scope = MOD_SETTING_SCOPE_RUNTIME,
+                },
+                {
+                    id = "team",
+                    ui_name = "friendly fire team",
+                    ui_description = "team for friendly fire, 0 no team, -1 friendly",
+                    value_default = "0",
+                    scope = MOD_SETTING_SCOPE_RUNTIME,
+                },
+            },
+        },
+        {
+            category_id = "coop_experiments",
+            ui_name = "Host / Current run experiments",
+            foldable = true, _folded = true,
+            settings = {
+                { id = "shop_hover", ui_name = "Shop spells hover until picked up (experimental)",
+                    value_default = false, scope = MOD_SETTING_SCOPE_RUNTIME,
+                    ui_description = "Applies to new spell stock in future Holy Mountain shops. Disabling releases suspended stock permanently." },
+            },
+        },
+        {
+            category_id = "ew_advanced",
+            ui_name = "Synchronization and diagnostics",
+            foldable = true, _folded = true,
+            settings = {
                 {
                     id = "flex",
                     ui_name = "flexible updates",
@@ -443,20 +492,6 @@ local function build_settings()
                     value_default = true,
                     scope = MOD_SETTING_SCOPE_NEW_GAME,
                 },
-                {
-                    id = "text_range",
-                    ui_name = "text chat range",
-                    ui_description = "range in pixels for text chat, 0 for disabled",
-                    value_default = "0",
-                    scope = MOD_SETTING_SCOPE_RUNTIME,
-                },
-                {
-                    id = "tetherrange",
-                    ui_name = "tether range",
-                    ui_description = "radius in pixels, 0 for disabled",
-                    value_default = "0",
-                    scope = MOD_SETTING_SCOPE_RUNTIME,
-                },
                 --[[{
                     id = "entity_sync",
                     ui_name = "entity sync interval",
@@ -478,20 +513,6 @@ local function build_settings()
                     value_default = "16",
                     scope = MOD_SETTING_SCOPE_RUNTIME,
                 },TODO]]
-                {
-                    id = "disable_shield",
-                    ui_name = "disable shield on death",
-                    ui_description = "bool",
-                    value_default = false,
-                    scope = MOD_SETTING_SCOPE_RUNTIME,
-                },
-                {
-                    id = "team",
-                    ui_name = "friendly fire team",
-                    ui_description = "team for friendly fire, 0 no team, -1 friendly",
-                    value_default = "0",
-                    scope = MOD_SETTING_SCOPE_RUNTIME,
-                },
             },
         },
     }

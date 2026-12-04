@@ -1,13 +1,14 @@
 -- Local confirmation/presentation only. The host owns eligibility/reservations.
 local M={}
 local labels=dofile_once('mods/quant.ew/files/system/spectate/presentation.lua')
+local emergency=dofile_once('mods/quant.ew/files/system/coop_revival/emergency_lives.lua')
 local gui=GuiCreate()
 local status,view,expires,armed,requested,pressed_at,guard,last_method,queued,swallow
 local function smooth(v)v=math.max(0,math.min(1,v));return v*v*(3-2*v)end
 local function blocked()
     return ctx.run_ended or ctx.is_paused or ctx.is_texting or ctx.is_inventory_open or ctx.is_wand_pickup or GameIsInventoryOpen()
 end
-local function buttons()
+local function buttons(respect_emergency)
     local key=tonumber(ModSettingGet('quant.ew.rebind_mountain_return'))or 44
     local pad=tonumber(ModSettingGet('quant.ew.return_gamepad_button'))or 23
     local use_pad=not ModSettingGet('quant.ew.no_gamepad')and GameGetIsGamepadConnected()
@@ -15,6 +16,10 @@ local function buttons()
     local kj=InputIsKeyJustDown(key)
     local pd=use_pad and InputIsJoystickButtonDown and InputIsJoystickButtonDown(0,pad)or false
     local pj=use_pad and InputIsJoystickButtonJustDown(0,pad)or false
+    if respect_emergency then
+        kj=kj and not emergency.owns_key(key)
+        pj=pj and not emergency.owns_pad(pad)
+    end
     if kj then last_method='key'elseif pj then last_method='pad'end
     return kd or pd,kj or pj,key,pad,use_pad
 end
@@ -83,7 +88,9 @@ function M.suppress_restored(entity)
     status,view,armed,requested=nil,nil,false,false
 end
 function M.input(focused)
-    local down,just=buttons()
+    -- Keep a distinct free-return binding usable while a paid attempt is in
+    -- flight. Shared bindings stay with the active direction or cancel input.
+    local down,just=buttons(true)
     ctx.coop_return_input_block=false
     local entity=ctx.my_player.entity
     -- Also recover owned state after a cold module, without relying on a Lua ref.
@@ -102,7 +109,7 @@ function M.input(focused)
     local ng=status and(status.ng or(status.room and status.room.ng))
     if ng and ng~=(tonumber(SessionNumbersGetValue('NEW_GAME_PLUS_COUNT'))or 0)then M.receive(nil,'Mountain return is no longer available.',now)end
     if status and now>(expires or 0)then M.receive(nil,'Mountain return is no longer available.',now)end
-    if blocked()or not focused or ctx.coop_emergency_input_block then armed=false;view=nil;ctx.coop_return_bounds=nil;return end
+    if blocked()or not focused then armed=false;view=nil;ctx.coop_return_bounds=nil;return end
     if not status or status.pending or requested then return end
     if not down and not just then armed=true end
     if armed and just then
@@ -116,7 +123,7 @@ function M.confirm(focused,send)
     -- post-update before sending so opening a blocking UI cannot leak a request.
     local q=queued;queued=nil
     if not q then return end
-    if focused and not blocked()and not ctx.coop_emergency_input_block and status and status.id==q.id and not status.pending
+    if focused and not blocked()and status and status.id==q.id and not status.pending
         and GameHasFlagRun('ew_flag_notplayer_active')then send(q.death,q.id,q.run)
     else requested=false;armed=false;pressed_at=nil end
 end

@@ -1,6 +1,6 @@
 {
-  "baselineSourceCommit": "b0228fe644e6713a2bd61e815f6569569cc340e9",
-  "build": 33,
+  "baselineSourceCommit": "017c99210095ccd88317f4e1697fdb76f31a0e8b",
+  "build": 34,
   "channel": "stable",
   "files": {
     ".gitignore": {
@@ -1388,8 +1388,8 @@
       "size": 948
     },
     "quant.ew/files/system/coop_revival/coop_revival.lua": {
-      "sha256": "d0655f99ba5afbeba1d1d0dfbfed2e6aaefa1f2e03f2947c8b87a71d80a7f852",
-      "size": 60438
+      "sha256": "74852988042a7f32ec1e80263f44dee705c894064190434cbf263ecdf266dd89",
+      "size": 61544
     },
     "quant.ew/files/system/coop_revival/emergency/down.png": {
       "sha256": "80d83ad87ef15c556c7c16b5edb9ba63af4d56cd66b2963824556664b13b4ecb",
@@ -1436,8 +1436,8 @@
       "size": 4500
     },
     "quant.ew/files/system/coop_revival/emergency_lives.lua": {
-      "sha256": "1a6f23d2a2d73247bd1c7f7243b9d47ee1b4c8de80af0c174dfaed39f73d80a0",
-      "size": 9563
+      "sha256": "b85efe64193cb55de693006e05ccbb21350c83764f84300845eb4661531a1e7a",
+      "size": 9645
     },
     "quant.ew/files/system/coop_revival/emergency_patterns.lua": {
       "sha256": "eca3fb3a7026db72ab44abdf3e513459d11fb91ca436fdc04a8d52670959cda4",
@@ -1476,8 +1476,8 @@
       "size": 410
     },
     "quant.ew/files/system/coop_revival/return_ui.lua": {
-      "sha256": "e1dac63db1386a0ac787e16cf6013dcacb8ab1961b9ec754e9fa300053dce579",
-      "size": 10121
+      "sha256": "adbd620b7d70d665c72f513cc6d4ee68426caf7022eae58c0ea89b7dbfb09b48",
+      "size": 10453
     },
     "quant.ew/files/system/coop_revival/ritual/emitter.xml": {
       "sha256": "a9919cb61eb79d14be539e53663032d362be125fa6ef9f36e656a84917df305b",
@@ -1600,8 +1600,8 @@
       "size": 10077
     },
     "quant.ew/files/system/coop_revival/shared_er.lua": {
-      "sha256": "fa9227a759bab4a24204fa95d05eeee59125df3e96a6c0b793bd50fa0b9425c1",
-      "size": 5499
+      "sha256": "11ed3a1a6c3e2f10e1a3eef7e05dda0219887d548687de71ed0f0006b8df33b1",
+      "size": 5945
     },
     "quant.ew/files/system/coop_revival/shared_orb_picked_up.lua": {
       "sha256": "45fefef3968c55089266bbb11054a8645b6d479c915b344c9926c13bd18b3d34",
@@ -3244,8 +3244,8 @@
       "size": 783
     },
     "quant.ew/settings.lua": {
-      "sha256": "f86423b82a35dbac4a46594ed20f8b7dfe9570146747006a5e38a032cbf91cef",
-      "size": 28815
+      "sha256": "d12c13563563a3a95917d93bb26d4268c806129422abcdc06fb8e0d719e0f9c4",
+      "size": 29377
     },
     "quant.ew/translations.csv": {
       "sha256": "28402c09b2414b85f5b534d660c57446bc8701be0c55dbd220d5d5461b922311",
@@ -3394,6 +3394,10 @@
     "tests/income_fixture.lua": {
       "sha256": "6e0a21512dc5ca95efb2abf8cafe6e018653b52f1758d3f0dc5e6368a04d29a9",
       "size": 2693
+    },
+    "tests/native_mountain_revive.lua": {
+      "sha256": "54c095f1df570064d364f7c0f46b11dd1572fef5ee779db167d50e9e1261532c",
+      "size": 4151
     },
     "tests/requirements.txt": {
       "sha256": "770a5a275d9b042e6f1342a9e8d64c2294aa99b9e83d1038a2f5c26ea97dcd96",
@@ -3616,12 +3620,12 @@
       "size": 4403
     },
     "tests/test_settings_organization_r15.py": {
-      "sha256": "b76c19212fc09c1737e612d7d2c3a94b4d5438aa1c0dc0395b2138c80fdb85e4",
-      "size": 3617
+      "sha256": "ec72f4604820210e00cdfd228f8b5e572caf2e94f76e5d0bbdb27475c2b09eff",
+      "size": 3991
     },
     "tests/test_shared_er.py": {
-      "sha256": "efe70e9a3014c8a0e2d902b0fa59eb5e5c58be04dcc25de7e3adf6980cdb8806",
-      "size": 13510
+      "sha256": "ba3257604d98cd00a4fd574107bf268166a04759b4088e8ca5f5836e659d5f1b",
+      "size": 18271
     },
     "tests/test_shared_income.py": {
       "sha256": "bd6e90c1100754d47f946d4ab48cb77888ece7e4b999d9d2b73d973bc668890a",
@@ -3656,8 +3660,8 @@
       "size": 8474
     },
     "updater/AutomaticBackup.cs": {
-      "sha256": "17fd83822a5c5780024fc469b14736c0f3f4ad3e62d9222a759b449041dcaaab",
-      "size": 43606
+      "sha256": "253cdc1dd62b8b30bfaf20760dace2a80e197c37e0a3fcf651abbc22312e3b94",
+      "size": 44289
     },
     "updater/Bootstrap.cs": {
       "sha256": "1c3a880b2636fee29aca9643372f1c27ffab5ad81b29b9ce31be3cb059336aa4",
@@ -3692,8 +3696,8 @@
       "size": 14766
     },
     "updater/backup/BackupEngine.cs": {
-      "sha256": "3ab4c99de5d498e02d96b5ed5b91d0f24b9becbacc6223c044a5775aac918dcd",
-      "size": 23719
+      "sha256": "0c9a9249492cb7d3b9a227089e87a9c73bda685e1ad2b34568985142935b0e30",
+      "size": 27355
     },
     "updater/backup/LaunchOverrides.cs": {
       "sha256": "2271ca7129c71f2b7bf34718c4f12fc40119f2ccf9ddaf66174581ff7bda68f0",
@@ -3789,5 +3793,5 @@
     }
   },
   "schema": 1,
-  "version": "1.9.18.26"
+  "version": "1.9.18.27"
 }

@@ -19,6 +19,7 @@ local emergency_request, quotes
 local heart_observations, heart_outbox, next_heart_report = {}, nil, 0
 local host_arrivals = {}
 local shared_arrivals = {}
+local shown_mountains = {}
 local last_mountain_body, last_mountain_run, last_mountain_room
 local portal_notices, portal_sequence = {}, 0
 local offers, host_ng = {}, nil
@@ -93,20 +94,34 @@ local function emergency_event(event, peer, tier)
     end
 end
 
-rpc.opts_reliable()
-function rpc.snapshot(value)
-    if ctx.rpc_peer_id ~= ctx.host_id then return end
-    state = value
+local function show_mountain_result(notice)
+    if type(notice) ~= "table" or ctx.run_ended then return end
+    local world = emergency_world()
+    if not world or world.version ~= shared.VERSION or world.run ~= notice.run or world.rules ~= notice.rules then return end
+    local label = shared.mountain_notice(notice.key, notice.before, notice.after)
+    if not label or shown_mountains[notice.key] == world.run then return end
+    shown_mountains[notice.key] = world.run
+    GamePrint(label)
 end
 
-local function publish()
+rpc.opts_reliable()
+function rpc.snapshot(value, mountain_result)
+    if ctx.rpc_peer_id ~= ctx.host_id then return end
+    state = value
+    show_mountain_result(mountain_result)
+end
+
+local function publish(mountain_result)
     if not state then return end
     save()
     local visible = {}
     for key, value in pairs(state) do
         if key ~= "emergency_claims" and key ~= "emergency_shared_receipts" then visible[key] = value end
     end
-    rpc.snapshot(visible)
+    -- Only the transaction that wrote the receipt carries a notice. Ordinary
+    -- snapshots, including those sent on reconnect, never replay it.
+    rpc.snapshot(visible, mountain_result)
+    show_mountain_result(mountain_result)
 end
 
 local function pickup_key(world)
@@ -781,9 +796,11 @@ local function verify_shared_arrivals()
             local x, y = EntityGetTransform(ctx.players[peer].entity)
             if mountains.shared_milestone(x, y, mountains.ng()) == proof.key then
                 shared_arrivals[peer] = nil
+                local before = state.emergency_shared
                 local disposition = shared.credit_mountain(state, peer, proof.key)
                 if disposition and disposition ~= "duplicate" then
-                    publish()
+                    publish({ run = world.run, rules = world.rules, key = proof.key,
+                        before = before, after = state.emergency_shared })
                     emergency_event(disposition == "credited" and "mountain-credit" or "mountain-floor-met", peer)
                 end
             end
@@ -1125,6 +1142,10 @@ local function restore_grant(t, x, y)
     rpc.receipt(t.death, t.id, true, t.return_run or false, t.emergency_run)
     send_presence()
     if t.reason == "emergency" then emergency.suspend() end
+    if t.reason == "return" then
+        cancel_emergency()
+        emergency.clear()
+    end
 end
 
 local function process_emergency(t)
