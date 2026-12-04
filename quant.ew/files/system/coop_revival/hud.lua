@@ -122,45 +122,81 @@ local function render_gauge(gui, screen_w, screen_h, balance, capacity)
     end
 end
 
+local shared_row_shades = { { .44, .17, .14 }, { .50, .21, .18 } }
+
+local function render_shared_readout(gui, x, bottom, reserve, own, color)
+    local scale, gap = .75, 1
+    local separator_w, separator_h = .5, 3
+    local shared, personal = tostring(reserve), "+" .. own
+    local shared_w, height = GuiGetTextDimensions(gui, shared, scale)
+    local personal_w = GuiGetTextDimensions(gui, personal, scale)
+    local span = shared_w + personal_w + separator_w + 2 * gap
+    local left = x + 4.5 - span / 2
+    local text_y = bottom + 2
+    local separator_x = left + shared_w + gap
+    local separator_y = text_y + (height - separator_h) / 2
+    local personal_x = separator_x + separator_w + gap
+
+    -- The same half-HUD-pixel shadow is one screen pixel at the preview scale.
+    GuiZSet(gui, 9)
+    GuiColorSetForNextWidget(gui, .055, .035, .033, 1)
+    GuiText(gui, left + .5, text_y + .5, shared, scale)
+    GuiColorSetForNextWidget(gui, .055, .035, .033, 1)
+    GuiText(gui, personal_x + .5, text_y + .5, personal, scale)
+    rectangle(gui, 250, separator_x + .5, separator_y + .5, separator_w, separator_h,
+        { .055, .035, .033 }, 1)
+
+    GuiZSet(gui, 8)
+    GuiColorSetForNextWidget(gui, .95, .92, .85, 1)
+    GuiText(gui, left, text_y, shared, scale)
+    rectangle(gui, 251, separator_x, separator_y, separator_w, separator_h, { .63, .52, .46 }, 1)
+    GuiColorSetForNextWidget(gui, .65 + color[1] * .35, .65 + color[2] * .35, .65 + color[3] * .35, 1)
+    GuiText(gui, personal_x, text_y, personal, scale)
+end
+
+
 local function render_shared_gauge(gui, screen_w, screen_h, reserve, own, robe)
     if type(reserve) ~= "number" or reserve < 0 or reserve > 100 or reserve % 1 ~= 0
         or type(own) ~= "number" or own < 0 or own > 8 or own % 1 ~= 0 then return end
-    -- One native pixel per two points. The four rows above the shared scale
-    -- leave room for a full local buffer even when the whole reserve is full.
+    -- Share the existing 50-row scale. The personal pool reuses its four old
+    -- headroom rows with a hairline between slots and below the pool.
     local x, bottom = math.floor(screen_w) - 19, math.floor(screen_h) - 22
-    local top = bottom - 55
+    local shared_top = bottom - 50
+    local top = shared_top - 7
+    local inner_height = bottom - top - 1
+    GuiZSet(gui, 11)
+    rectangle(gui, 180, x, top, 9, bottom - top + 1, { .17, .135, .115 }, 1)
     GuiZSet(gui, 10)
-    rectangle(gui, 180, x, top, 9, 56, { .17, .135, .115 }, 1)
-    rectangle(gui, 181, x + 1, top + 1, 7, 54, { .105, .078, .073 }, 1)
+    rectangle(gui, 181, x + 1, top + 1, 7, inner_height, { .105, .078, .073 }, 1)
     GuiZSet(gui, 9)
     rectangle(gui, 182, x + 1, top, 7, 1, { .58, .48, .38 }, 1)
-    rectangle(gui, 183, x, top + 1, 1, 54, { .36, .28, .23 }, 1)
+    rectangle(gui, 183, x, top + 1, 1, inner_height, { .36, .28, .23 }, 1)
     rectangle(gui, 184, x + 1, bottom, 7, 1, { .39, .30, .24 }, 1)
-    local shared_rows = math.floor(reserve / 2)
-    local fill_top = bottom - shared_rows
-    rectangle(gui, 185, x + 1, fill_top, 7, shared_rows, { .43, .15, .12 }, 1)
-    rectangle(gui, 186, x + 2, fill_top, 4, shared_rows, { .69, .30, .23 }, 1)
-    rectangle(gui, 187, x + 2, fill_top, 1, shared_rows, { .86, .44, .30 }, 1)
+    -- Number rows upward from the bottom so a changing amount never flips the pattern.
+    for row = 1, math.floor(reserve / 2) do
+        rectangle(gui, 199 + row, x + 1, bottom - row, 7, 1, shared_row_shades[(row - 1) % 2 + 1], 1)
+    end
+
+    local color = { .62, .51, .80 }
+    if type(robe) == "number" and robe >= 0 and robe <= 16777215 then
+        color = { robe % 256 / 255, math.floor(robe / 256) % 256 / 255, math.floor(robe / 65536) / 255 }
+    end
+    local lit = { .22 + color[1] * .67, .22 + color[2] * .67, .22 + color[3] * .67 }
+    local dim = { .20, .155, .15 }
+    rectangle(gui, 185, x + 1, shared_top - 3, 7, 2, own >= 4 and lit or dim, 1)
+    rectangle(gui, 186, x + 1, shared_top - 6, 7, 2, own >= 8 and lit or dim, 1)
+    rectangle(gui, 187, x + 1, shared_top - 4, 7, 1, { .36, .28, .25 }, 1)
+    rectangle(gui, 188, x + 1, shared_top - 1, 7, 1, { .47, .34, .29 }, 1)
+
     GuiZSet(gui, 8)
     for tick = 1, 5 do
         local row = bottom - tick * 10
         local tint = reserve >= tick * 20 and { .96, .63, .44 } or { .49, .39, .32 }
         rectangle(gui, 188 + tick, x + 7, row, 1, 1, tint, 1)
     end
-    local own_rows = math.floor(own / 2)
-    if own_rows == 0 then return end
-    local color = { .62, .51, .80 }
-    if type(robe) == "number" and robe >= 0 and robe <= 16777215 then
-        color = { robe % 256 / 255, math.floor(robe / 256) % 256 / 255, math.floor(robe / 65536) / 255 }
-    end
-    local highlight = { .52 + color[1] * .48, .52 + color[2] * .48, .52 + color[3] * .48 }
-    local pigment = { .22 + color[1] * .67, .22 + color[2] * .67, .22 + color[3] * .67 }
-    local own_top = fill_top - own_rows
-    -- Narrower raised insert and a light seam distinguish red robes from the
-    -- fixed warm reserve even when the two colors are otherwise similar.
-    rectangle(gui, 194, x + 2, own_top, 5, own_rows - 1, pigment, 1)
-    rectangle(gui, 195, x + 2, fill_top - 1, 5, 1, highlight, 1)
+    render_shared_readout(gui, x, bottom, reserve, own, color)
 end
+
 
 function M.render(gui, status, hidden, emergency_balance, emergency_capacity, shared_reserve, robe)
     -- Also reset on idle/hidden frames: old text and images must disappear.

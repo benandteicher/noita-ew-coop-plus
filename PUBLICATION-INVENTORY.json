@@ -1,6 +1,6 @@
 {
   "baselineSourceCommit": "b0228fe644e6713a2bd61e815f6569569cc340e9",
-  "build": 32,
+  "build": 33,
   "channel": "stable",
   "files": {
     ".gitignore": {
@@ -1456,8 +1456,8 @@
       "size": 368
     },
     "quant.ew/files/system/coop_revival/hud.lua": {
-      "sha256": "384cb6bdea9f240623f3db930c8442447c6973c764ac4217a630c784ea110f43",
-      "size": 9838
+      "sha256": "c8e605fe8cfdbf1157c167974a63949e23d099c8f138ff5fb4a483cf9ab720ff",
+      "size": 11325
     },
     "quant.ew/files/system/coop_revival/mountains.lua": {
       "sha256": "609d6bac893402b40224b9ff9b47bd550403282aa073b15403879bee9799cae7",
@@ -3789,5 +3789,5 @@
     }
   },
   "schema": 1,
-  "version": "1.9.18.25"
+  "version": "1.9.18.26"
 }
